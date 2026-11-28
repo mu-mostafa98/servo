@@ -47,6 +47,7 @@ impl FromComputedValues for FillParams {
                 opacity,
                 fill_rule,
             }),
+            ResolvedPaint::NoPaint => None,
             ResolvedPaint::None => {
                 if matches!(inherited_svg.fill.kind, SVGPaintKind::None) {
                     None

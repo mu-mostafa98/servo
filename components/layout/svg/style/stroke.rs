@@ -101,6 +101,7 @@ impl FromComputedValues for StrokeParams {
                 dash_array,
                 dash_offset,
             }),
+            ResolvedPaint::NoPaint => None,
             ResolvedPaint::None => None,
         }
     }

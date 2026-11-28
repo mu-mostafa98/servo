@@ -24,6 +24,7 @@ use style::color::{AbsoluteColor, ColorSpace};
 use style::values::computed::Image as ComputedImage;
 use style::values::computed::basic_shape::ClipPath;
 use style::values::computed::svg::{SVGPaint, SVGPaintKind, VectorEffect as StyloVectorEffect};
+use style::values::generics::svg::SVGPaintFallback;
 use style::values::specified::box_ as stylo_box;
 use svgtypes::Color as SvgColor;
 
@@ -63,6 +64,10 @@ pub(crate) trait FromComputedValues: Sized {
 enum ResolvedPaint {
     Color(SvgColor),
     PaintServer(String),
+    /// A paint server value with no usable reference (e.g. `url()`). SVG 2
+    /// treats this as "no paint" rather than falling back to the element's
+    /// `color` (which is only the fallback for an *invalid color* value).
+    NoPaint,
     None,
 }
 
@@ -96,20 +101,25 @@ fn resolve_svg_paint(svg_paint: &SVGPaint, current_color: &SvgColor) -> Resolved
         },
         SVGPaintKind::None => ResolvedPaint::None,
         SVGPaintKind::PaintServer(url) => {
-            match url {
-                style::url::ComputedUrl::Valid(u) => {
-                    if let Some(fragment) = u.fragment() {
-                        return ResolvedPaint::PaintServer(fragment.to_owned());
-                    }
-                },
+            let fragment = match url {
+                style::url::ComputedUrl::Valid(u) => u.fragment().map(|s| s.to_owned()),
                 style::url::ComputedUrl::Invalid(s) => {
                     let trimmed = s.trim_start_matches('#');
-                    if !trimmed.is_empty() {
-                        return ResolvedPaint::PaintServer(trimmed.to_owned());
-                    }
+                    (!trimmed.is_empty()).then(|| trimmed.to_owned())
                 },
+            };
+            if let Some(fragment) = fragment {
+                return ResolvedPaint::PaintServer(fragment);
             }
-            ResolvedPaint::None
+            // An empty/invalid paint server URL falls back to the paint value's
+            // own fallback color, or to no paint when there is none.
+            match &svg_paint.fallback {
+                SVGPaintFallback::Color(color) => {
+                    let absolute = color.resolve_to_absolute(&svg_color_to_absolute(current_color));
+                    ResolvedPaint::Color(absolute_to_svg_color(&absolute))
+                },
+                _ => ResolvedPaint::NoPaint,
+            }
         },
         _ => ResolvedPaint::None,
     }
