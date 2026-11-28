@@ -800,10 +800,15 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
                 };
                 for char_idx in fallback_indices {
                     let ch = chars[char_idx];
-                    if char_idx < span.x.len() {
+                    // `x[0]`/`y[0]` are the span origin, already folded into
+                    // `cur_x`/`cur_y` above — do not re-apply them per glyph.
+                    // For RTL the logical first character is the *last* glyph in
+                    // visual order, so resetting the pen there would collapse the
+                    // run's advance and clip it.
+                    if char_idx > 0 && char_idx < span.x.len() {
                         cur_x = span.x[char_idx];
                     }
-                    if char_idx < span.y.len() {
+                    if char_idx > 0 && char_idx < span.y.len() {
                         cur_y = span.y[char_idx];
                     }
                     cur_x += span.dx.get(char_idx).copied().unwrap_or(0.0);
@@ -866,10 +871,15 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
                     (seg_char_start + consumed).min(chars.len() - 1)
                 };
                 consumed += count;
-                if char_idx < span.x.len() {
+                // `x[0]`/`y[0]` are the span origin, already folded into
+                // `cur_x`/`cur_y` above — do not re-apply them per glyph. For
+                // RTL the logical first character is the *last* glyph in visual
+                // order, so resetting the pen there would collapse the run's
+                // advance, breaking `total_advance()` and clipping the glyphs.
+                if char_idx > 0 && char_idx < span.x.len() {
                     cur_x = span.x[char_idx];
                 }
-                if char_idx < span.y.len() {
+                if char_idx > 0 && char_idx < span.y.len() {
                     cur_y = span.y[char_idx];
                 }
                 cur_x += span.dx.get(char_idx).copied().unwrap_or(0.0);
