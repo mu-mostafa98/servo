@@ -394,6 +394,16 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
             longhands::font_weight::parse_declared,
             push,
         );
+        // `letter-spacing` (§10.10) is likewise read from the computed
+        // `inherited_text` style by the SVG text shaper, so synthesize the
+        // presentation attribute into the cascade. Unitless values (e.g. "2")
+        // are accepted as pixels via `ALLOW_UNITLESS_LENGTH` above.
+        self.parse_svg_attribute(
+            &parser_context,
+            "letter-spacing",
+            longhands::letter_spacing::parse_declared,
+            push,
+        );
 
         // Text anchoring (§11.6): `text-anchor` is read by the SVG text builder
         // from the computed `inherited_svg` value, so the presentation attribute
