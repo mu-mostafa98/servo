@@ -120,9 +120,19 @@ pub(crate) fn parse_gradient_element(
         ));
     }
 
+    // Stop offsets are clamped to `[0, 1]` and made monotonically
+    // non-decreasing in document order — matching Chrome/SVG rendering
+    // semantics. In particular, a missing or invalid `offset` defaults to `0`
+    // (the stop is *not* dropped), and stops that clamp to the same offset keep
+    // their document order (they are not reordered by an unstable sort).
     let mut stops: Vec<GradientStop> = Vec::new();
+    let mut previous_offset = 0.0_f32;
     for stop in stops_input {
-        let offset = stop.offset.as_deref().and_then(parse_offset);
+        let offset = stop
+            .offset
+            .as_deref()
+            .and_then(parse_offset)
+            .unwrap_or(0.0);
         let mut color = stop
             .color
             .as_deref()
@@ -131,16 +141,12 @@ pub(crate) fn parse_gradient_element(
         if let Some(stop_opacity) = stop.opacity.as_deref().and_then(parse_offset) {
             color.alpha = (color.alpha as f32 * stop_opacity).round() as u8;
         }
-        if let Some(offset) = offset {
-            stops.push(GradientStop { offset, color });
-        }
+        // `max`/`min` (rather than `clamp`) tolerate a NaN offset by falling
+        // back to the previous offset instead of panicking.
+        let offset = offset.max(previous_offset).min(1.0);
+        previous_offset = offset;
+        stops.push(GradientStop { offset, color });
     }
-
-    stops.sort_by(|a, b| {
-        a.offset
-            .partial_cmp(&b.offset)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
 
     // A gradient with no `<stop>` children of its own inherits stops from its
     // `href` target during `resolve_gradient_hrefs`. One with neither stops nor
