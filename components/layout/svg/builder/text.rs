@@ -19,7 +19,10 @@ use unicode_bidi::BidiInfo;
 use super::{CrossRef, extract_id, font_key_to_resource};
 use crate::context::LayoutContext;
 use crate::svg::limits::MAX_FONT_SIZE;
-use crate::svg::primitives::attrs::{extract_url_fragment, get_attr, parse_length_token};
+use crate::svg::primitives::attrs::{
+    SVG_DEFAULT_FONT_SIZE, extract_url_fragment, get_attr, has_negative_specified_font_size,
+    parse_length_token,
+};
 use crate::svg::primitives::text::{build_text, build_text_run, merge_origin, parse_length_list};
 use crate::svg::style::build_style;
 
@@ -659,6 +662,12 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
         let computed = node.style(&context.style_context);
         let font_style = computed.clone_font();
         let mut font_size = font_style.font_size.computed_size().px();
+        // Stylo clamps a negative `font-size` to `0`; per CSS that is an
+        // invalid declaration, so fall back to the initial `medium` (16px)
+        // instead of treating the run as having no font.
+        if font_size <= 0.0 && has_negative_specified_font_size(&element) {
+            font_size = SVG_DEFAULT_FONT_SIZE;
+        }
         if font_size <= 0.0 {
             return None;
         }

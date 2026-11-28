@@ -271,6 +271,25 @@ pub(crate) fn parse_length_token(value: &str, font_size: f32) -> Option<f32> {
     Some(to_px(len, font_size))
 }
 
+/// Whether the element's effective specified `font-size` is a negative length.
+///
+/// Stylo clamps a negative `font-size` to `0` while synthesizing the SVG
+/// presentation attribute, so the computed style can no longer tell it apart
+/// from a valid `0`. Per CSS a negative `font-size` is invalid: the
+/// declaration is ignored and the initial `medium` size applies. Re-read the
+/// effective specified value — an inline `style` declaration wins over the
+/// presentation attribute — so callers can restore the initial size.
+pub(crate) fn has_negative_specified_font_size(element: &ServoLayoutElement) -> bool {
+    let style_attr = get_attr(element, "style");
+    let specified = style_attr
+        .as_ref()
+        .and_then(|s| parse_inline_style_prop(s, "font-size"))
+        .or_else(|| get_attr(element, "font-size"));
+    specified
+        .and_then(|value| parse_length_token(&value, SVG_DEFAULT_FONT_SIZE))
+        .is_some_and(|size| size < 0.0)
+}
+
 /// Parse an SVG `points` attribute value into a list of coordinate pairs.
 ///
 /// Used by both `<polyline>` and `<polygon>`.  Delegates to
