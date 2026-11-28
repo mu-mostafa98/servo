@@ -916,6 +916,7 @@ fn draw_shape(
                     shape.path_length(),
                     defs,
                     color_interpolation_of_style(style),
+                    false,
                 );
             }
         }
@@ -1371,6 +1372,7 @@ fn emit_marker(
             m_shape.path_length(),
             defs,
             color_interpolation_of_style(m_style),
+            false,
         );
     });
 }
@@ -1481,8 +1483,30 @@ fn emit_leaf<T: crate::render::renderer::Render>(
         .and_then(|fill| fill.paint_server.as_ref())
         .and_then(|paint| defs.resolve_paint_server(paint))
         .is_some_and(|paint| matches!(paint, PaintServer::Gradient(_)));
+    // A stroke on text is rendered by stroking the glyph outline path
+    // (`rasterize_bez`), the same way Chrome/Skia does. This matches a centered
+    // path stroke far better than the per-segment WebRender fallback and also
+    // supports gradient strokes, which `push_text` cannot express. Runs with
+    // per-glyph rotation or horizontal scaling are excluded because
+    // `text_to_bez_path` does not apply those transforms.
+    let stroked_text = node
+        .style
+        .stroke
+        .as_ref()
+        .and_then(|stroke| stroke.paint_server.as_ref())
+        .is_some();
+    let outline_simple = matches!(
+        &node.tag,
+        SvgTag::Text(span)
+            if !span.rotate.iter().any(|a| *a != 0.0) && span.glyph_hscale == 1.0
+    );
     let text_bez = match &node.tag {
-        SvgTag::Text(span) if alpha_mask.is_some() || huge_font || gradient_fill => {
+        SvgTag::Text(span)
+            if alpha_mask.is_some() ||
+                huge_font ||
+                gradient_fill ||
+                (stroked_text && outline_simple) =>
+        {
             text_to_bez_path(span)
         },
         _ => None,
@@ -1508,6 +1532,7 @@ fn emit_leaf<T: crate::render::renderer::Render>(
             None,
             defs,
             color_interpolation_of_style(&style),
+            true,
         );
         if pushed_filter {
             wr.pop_stacking_context();

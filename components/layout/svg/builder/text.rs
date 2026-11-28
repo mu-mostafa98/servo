@@ -633,6 +633,14 @@ fn tangent_at(seg: &kurbo::PathSeg, t: f64) -> (f64, f64) {
     (d.x, d.y)
 }
 
+/// Whether `ch` is CJK/fullwidth punctuation (U+3000–U+303F CJK Symbols and
+/// Punctuation, or U+FF00–U+FFEF Halfwidth and Fullwidth Forms). These are
+/// script-Common and must stay in the surrounding CJK font rather than jumping
+/// to the punctuation-specific fallback family.
+fn is_cjk_punctuation(ch: char) -> bool {
+    matches!(ch as u32, 0x3000..=0x303F | 0xFF00..=0xFFEF)
+}
+
 /// Shape a [`TextSpan`]'s text using the font subsystem (HarfBuzz), so cursive
 /// scripts like Arabic get proper contextual joining. Text is grouped into runs
 /// of consecutive characters that use the same fallback font, and each run is
@@ -763,12 +771,26 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
             );
             let mut ce = cs + 1;
             while ce < run_chars.len() {
-                match font_group.find_by_codepoint(
+                let next = font_group.find_by_codepoint(
                     &*context.font_context,
                     run_chars[ce],
                     run_chars.get(ce + 1).copied(),
                     language,
-                ) {
+                );
+                // CJK punctuation (e.g. the fullwidth comma U+FF0C) is
+                // script-Common and would otherwise fall back to a different
+                // CJK family than the surrounding Han text. Chrome keeps it in
+                // the Han font, so extend the current segment when that font can
+                // render the punctuation.
+                if next.as_ref() != font.as_ref() &&
+                    is_cjk_punctuation(run_chars[ce]) &&
+                    font.as_ref()
+                        .is_some_and(|font| font.has_glyph_for(run_chars[ce]))
+                {
+                    ce += 1;
+                    continue;
+                }
+                match next {
                     Some(next_font) if Some(&next_font) == font.as_ref() => ce += 1,
                     _ => break,
                 }

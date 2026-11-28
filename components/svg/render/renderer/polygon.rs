@@ -65,6 +65,7 @@ impl Render for Polygon {
             self.path_length,
             ctx.defs,
             color_interpolation(ctx),
+            false,
         );
     }
 }
