@@ -18,7 +18,11 @@ use unicode_bidi::BidiInfo;
 
 use super::{CrossRef, extract_id, font_key_to_resource};
 use crate::context::LayoutContext;
-use crate::svg::primitives::attrs::{extract_url_fragment, get_attr, parse_length_token};
+use crate::svg::limits::MAX_FONT_SIZE;
+use crate::svg::primitives::attrs::{
+    SVG_DEFAULT_FONT_SIZE, extract_url_fragment, get_attr, has_negative_specified_font_size,
+    parse_length_token,
+};
 use crate::svg::primitives::text::{build_text, build_text_run, merge_origin, parse_length_list};
 use crate::svg::style::build_style;
 
@@ -629,6 +633,14 @@ fn tangent_at(seg: &kurbo::PathSeg, t: f64) -> (f64, f64) {
     (d.x, d.y)
 }
 
+/// Whether `ch` is CJK/fullwidth punctuation (U+3000–U+303F CJK Symbols and
+/// Punctuation, or U+FF00–U+FFEF Halfwidth and Fullwidth Forms). These are
+/// script-Common and must stay in the surrounding CJK font rather than jumping
+/// to the punctuation-specific fallback family.
+fn is_cjk_punctuation(ch: char) -> bool {
+    matches!(ch as u32, 0x3000..=0x303F | 0xFF00..=0xFFEF)
+}
+
 /// Shape a [`TextSpan`]'s text using the font subsystem (HarfBuzz), so cursive
 /// scripts like Arabic get proper contextual joining. Text is grouped into runs
 /// of consecutive characters that use the same fallback font, and each run is
@@ -657,19 +669,31 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
         }
         let computed = node.style(&context.style_context);
         let font_style = computed.clone_font();
-        let font_size = font_style.font_size.computed_size().px();
+        let mut font_size = font_style.font_size.computed_size().px();
+        // Stylo clamps a negative `font-size` to `0`; per CSS that is an
+        // invalid declaration, so fall back to the initial `medium` (16px)
+        // instead of treating the run as having no font.
+        if font_size <= 0.0 && has_negative_specified_font_size(&element) {
+            font_size = SVG_DEFAULT_FONT_SIZE;
+        }
         if font_size <= 0.0 {
             return None;
         }
+        // Clamp the resolved size before it reaches the font subsystem. A huge
+        // `font-size` (e.g. `1e6`) makes the font instance rasterize each glyph
+        // at that size and lets the ascent/descent inflate the glyph bounds
+        // without bound; capping here keeps the font group, shaping advances,
+        // glyph outlines, and the recorded span size all on one bounded value.
+        font_size = font_size.min(MAX_FONT_SIZE);
         // Resolve `letter-spacing` / `word-spacing` to device pixels so HarfBuzz
         // shaping applies them per glyph. `em`/`%` units resolve against the
         // font size, mirroring `text_run.rs`.
-        let font_size_au: Au = font_style.font_size.computed_size().into();
+        let font_size_au: Au = Au::from_f32_px(font_size);
         let inherited_text = computed.get_inherited_text().clone();
         let letter_spacing = inherited_text.letter_spacing.0.to_used_value(font_size_au);
         let word_spacing = inherited_text.word_spacing.to_used_value(font_size_au);
         Some((
-            context.font_context.font_group(font_style),
+            context.font_context.font_group_with_size(font_style, font_size_au),
             font_size,
             letter_spacing,
             word_spacing,
@@ -747,12 +771,26 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
             );
             let mut ce = cs + 1;
             while ce < run_chars.len() {
-                match font_group.find_by_codepoint(
+                let next = font_group.find_by_codepoint(
                     &*context.font_context,
                     run_chars[ce],
                     run_chars.get(ce + 1).copied(),
                     language,
-                ) {
+                );
+                // CJK punctuation (e.g. the fullwidth comma U+FF0C) is
+                // script-Common and would otherwise fall back to a different
+                // CJK family than the surrounding Han text. Chrome keeps it in
+                // the Han font, so extend the current segment when that font can
+                // render the punctuation.
+                if next.as_ref() != font.as_ref() &&
+                    is_cjk_punctuation(run_chars[ce]) &&
+                    font.as_ref()
+                        .is_some_and(|font| font.has_glyph_for(run_chars[ce]))
+                {
+                    ce += 1;
+                    continue;
+                }
+                match next {
                     Some(next_font) if Some(&next_font) == font.as_ref() => ce += 1,
                     _ => break,
                 }
@@ -784,10 +822,15 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
                 };
                 for char_idx in fallback_indices {
                     let ch = chars[char_idx];
-                    if char_idx < span.x.len() {
+                    // `x[0]`/`y[0]` are the span origin, already folded into
+                    // `cur_x`/`cur_y` above — do not re-apply them per glyph.
+                    // For RTL the logical first character is the *last* glyph in
+                    // visual order, so resetting the pen there would collapse the
+                    // run's advance and clip it.
+                    if char_idx > 0 && char_idx < span.x.len() {
                         cur_x = span.x[char_idx];
                     }
-                    if char_idx < span.y.len() {
+                    if char_idx > 0 && char_idx < span.y.len() {
                         cur_y = span.y[char_idx];
                     }
                     cur_x += span.dx.get(char_idx).copied().unwrap_or(0.0);
@@ -850,10 +893,15 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
                     (seg_char_start + consumed).min(chars.len() - 1)
                 };
                 consumed += count;
-                if char_idx < span.x.len() {
+                // `x[0]`/`y[0]` are the span origin, already folded into
+                // `cur_x`/`cur_y` above — do not re-apply them per glyph. For
+                // RTL the logical first character is the *last* glyph in visual
+                // order, so resetting the pen there would collapse the run's
+                // advance, breaking `total_advance()` and clipping the glyphs.
+                if char_idx > 0 && char_idx < span.x.len() {
                     cur_x = span.x[char_idx];
                 }
-                if char_idx < span.y.len() {
+                if char_idx > 0 && char_idx < span.y.len() {
                     cur_y = span.y[char_idx];
                 }
                 cur_x += span.dx.get(char_idx).copied().unwrap_or(0.0);

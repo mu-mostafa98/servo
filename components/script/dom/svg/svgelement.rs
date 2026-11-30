@@ -394,6 +394,16 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
             longhands::font_weight::parse_declared,
             push,
         );
+        // `letter-spacing` (§10.10) is likewise read from the computed
+        // `inherited_text` style by the SVG text shaper, so synthesize the
+        // presentation attribute into the cascade. Unitless values (e.g. "2")
+        // are accepted as pixels via `ALLOW_UNITLESS_LENGTH` above.
+        self.parse_svg_attribute(
+            &parser_context,
+            "letter-spacing",
+            longhands::letter_spacing::parse_declared,
+            push,
+        );
 
         // Text anchoring (§11.6): `text-anchor` is read by the SVG text builder
         // from the computed `inherited_svg` value, so the presentation attribute
@@ -567,7 +577,6 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
         if element.downcast::<SVGPathElement>().is_some() {
             // The d CSS property only accepts `none` or `path(<string>)`,
             // but the SVG presentation attribute uses raw path data (e.g. "M0,0 L1,1").
-            // Wrap the raw path data in `path("...")` so the CSS parser can handle it.
             if let Some(value) = element.get_attr_val_for_layout(&ns!(), &local_name!("d")) {
                 if value.eq_ignore_ascii_case("none") {
                     let mut parser = cssparser::Parser::new(value);
@@ -577,12 +586,17 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
                         push(property);
                     }
                 } else {
-                    let wrapped = format!("path(\"{}\")", value);
-                    let mut parser = cssparser::Parser::new(&wrapped);
-                    if let Ok(property) = parser.parse_entirely(|parse_input| {
-                        longhands::d::parse_declared(&parser_context, parse_input)
-                    }) {
-                        push(property);
+                    // Parse the raw path data directly instead of wrapping it in
+                    // `path("...")`: SVG path error handling parses until the first
+                    // error and keeps every command parsed before it, so e.g.
+                    // d="M40 70 L 320 70 L garbage" still renders its valid prefix
+                    // (matching Chrome). The strict CSS `path()` parser drops the
+                    // whole attribute instead. An empty partial (the error precedes
+                    // any valid command, e.g. d="banana") pushes no declaration, so
+                    // the element is not rendered.
+                    let (path, _ok) = specified::SVGPathData::parse_bytes(value.as_bytes());
+                    if !path.commands().is_empty() {
+                        push(PropertyDeclaration::D(specified::DProperty::Path(path)));
                     }
                 }
             }

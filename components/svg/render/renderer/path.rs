@@ -118,6 +118,7 @@ impl Render for Path {
             self.path_length,
             ctx.defs,
             color_interpolation(ctx),
+            false,
         );
     }
 }
@@ -181,6 +182,7 @@ pub(crate) fn rasterize_bez(
     path_length: Option<f32>,
     defs: Defs<'_>,
     shape_ci: ColorInterpolation,
+    subpixel_origin: bool,
 ) {
     // Approximate scalar scale of the accumulated node transform, used to keep
     // stroke widths/dashes proportional. `sqrt(|det|)` is exact for uniform
@@ -277,12 +279,43 @@ pub(crate) fn rasterize_bez(
     if bbox.width() <= 0.0 || bbox.height() <= 0.0 {
         return;
     }
-    // Layout-space pixmap size (1 CSS pixel = 1 pixel), then scaled up to the
-    // device resolution so the compositor downsamples instead of upsampling.
-    let css_w = (bbox.width().ceil() as u16).max(1);
-    let css_h = (bbox.height().ceil() as u16).max(1);
-    let w = ((css_w as f32 * scale).ceil() as u16).max(1);
-    let h = ((css_h as f32 * scale).ceil() as u16).max(1);
+    let dscale = scale.max(1e-4) as f64;
+    // Pixmap origin (in CSS space), its device-pixel size, and its CSS size.
+    //
+    // `subpixel_origin` (used for text glyph outlines) snaps the pixmap to whole
+    // device pixels and keeps the path's fractional offset inside it, so the
+    // uploaded image lands on an integer boundary and is not resampled/snapped
+    // by WebRender at a fractional offset. Without it the historical
+    // bbox-anchored pixmap is used.
+    let (origin_x, origin_y, w, h, css_w, css_h) = if subpixel_origin {
+        let dev_x0 = (bbox.x0 * dscale).floor();
+        let dev_y0 = (bbox.y0 * dscale).floor();
+        let dev_x1 = (bbox.x1 * dscale).ceil();
+        let dev_y1 = (bbox.y1 * dscale).ceil();
+        let w = (dev_x1 - dev_x0).max(1.0).min(u16::MAX as f64) as u16;
+        let h = (dev_y1 - dev_y0).max(1.0).min(u16::MAX as f64) as u16;
+        (
+            dev_x0 / dscale,
+            dev_y0 / dscale,
+            w,
+            h,
+            w as f32 / scale.max(1e-4),
+            h as f32 / scale.max(1e-4),
+        )
+    } else {
+        let css_w = (bbox.width().ceil() as u16).max(1);
+        let css_h = (bbox.height().ceil() as u16).max(1);
+        (
+            bbox.x0,
+            bbox.y0,
+            ((css_w as f32 * scale).ceil() as u16).max(1),
+            ((css_h as f32 * scale).ceil() as u16).max(1),
+            css_w as f32,
+            css_h as f32,
+        )
+    };
+    let translate_x = -origin_x * scale as f64;
+    let translate_y = -origin_y * scale as f64;
 
     let mut context = vello_cpu::RenderContext::new_with(
         w,
@@ -295,16 +328,16 @@ pub(crate) fn rasterize_bez(
     let mut resources = vello_cpu::Resources::new();
     let mut target = vello_cpu::Pixmap::new(w, h);
 
-    // Scale to device resolution, then offset the path so its (device-space)
-    // bounding box sits at (0,0) within the device-resolution pixmap.
+    // Scale to device resolution, then offset the path so it sits inside the
+    // device-resolution pixmap.
     let mut bez_local = bez_scaled;
     bez_local.apply_affine(vello_cpu::kurbo::Affine::scale_non_uniform(
         scale as f64,
         scale as f64,
     ));
     bez_local.apply_affine(vello_cpu::kurbo::Affine::translate((
-        -bbox.x0 * scale as f64,
-        -bbox.y0 * scale as f64,
+        translate_x,
+        translate_y,
     )));
 
     // Apply polygon/path clip-paths (and complex mask shapes) as vello clip
@@ -324,8 +357,8 @@ pub(crate) fn rasterize_bez(
             scale as f64,
         ));
         clip_local.apply_affine(vello_cpu::kurbo::Affine::translate((
-            -bbox.x0 * scale as f64,
-            -bbox.y0 * scale as f64,
+            translate_x,
+            translate_y,
         )));
         context.set_fill_rule(match clip.fill_rule {
             FillRule::NonZero => vello_cpu::peniko::Fill::NonZero,
@@ -408,8 +441,8 @@ pub(crate) fn rasterize_bez(
     // Position and size of the raster in the target space (the space of
     // `svg_origin`), before any sub-viewport clip is applied. `x`/`y` are in
     // layout space; `width`/`height` are device pixels.
-    let mut raster_x = svg_origin.x + bbox.x0 as f32;
-    let mut raster_y = svg_origin.y + bbox.y0 as f32;
+    let mut raster_x = svg_origin.x + origin_x as f32;
+    let mut raster_y = svg_origin.y + origin_y as f32;
     let mut raster_w = w as u32;
     let mut raster_h = h as u32;
 
