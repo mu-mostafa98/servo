@@ -36,7 +36,7 @@ where relevant.
   references are bounded to a single code point; a DOCTYPE `SYSTEM`/`PUBLIC`
   id is recorded but never dereferenced.
 - **Implemented (Servo):** element-count and nesting-depth caps in the shared
-  parser sink, O(1) per node. `MAX_PARSE_ELEMENT_COUNT = 1_000_000`,
+  parser sink, O(1) per node. `MAX_PARSE_ELEMENT_COUNT = 10_000_000`,
   `MAX_PARSE_DEPTH = 512` (matching Chromium/Blink's
   `kMaximumHTMLParserDOMTreeDepth`). Once a limit is hit, further inserts are
   dropped, so the DOM stays bounded and the later *recursive* SVG builder can

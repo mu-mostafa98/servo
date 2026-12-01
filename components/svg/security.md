@@ -70,7 +70,7 @@ and element count during tokenization.
 
 | Name | Value | File | What it does |
 | --- | --- | --- | --- |
-| `MAX_PARSE_ELEMENT_COUNT` | `1_000_000` | `components/script/dom/servoparser/mod.rs` | Caps the number of elements created during tokenization; inserts past the cap are dropped |
+| `MAX_PARSE_ELEMENT_COUNT` | `10_000_000` | `components/script/dom/servoparser/mod.rs` | Caps the number of elements created during tokenization; inserts past the cap are dropped |
 | `MAX_PARSE_DEPTH` | `512` | `components/script/dom/servoparser/mod.rs` | Caps nesting depth during tokenization (matches Chromium's `kMaximumHTMLParserDOMTreeDepth`) |
 
 ### CSS injection guard (Stage 2 — Style)
@@ -114,7 +114,7 @@ stroke values before the render tree is built.
 | `MAX_VIEWPORT_DIMENSION` | `1.0e7` | `components/layout/svg/limits.rs` | Max `viewBox`/viewport width or height in user units |
 | `MAX_PATH_SEGMENTS` | `1_000_000` | `components/layout/svg/limits.rs` | Max `d` path segments; larger paths render nothing |
 | `MAX_POINTS` | `1_000_000` | `components/layout/svg/limits.rs` | Max coordinate pairs in a `points` list; extras dropped |
-| `MAX_STROKE_WIDTH` | `1.0e7` | `components/layout/svg/limits.rs` | Max stroke width in user units |
+| `MAX_STROKE_WIDTH` | `1.0e5` | `components/layout/svg/limits.rs` | Max stroke width in user units |
 | `MAX_MITER_LIMIT` | `1000.0` | `components/layout/svg/limits.rs` | Max `stroke-miterlimit` |
 | `MAX_DASH_COUNT` | `1024` | `components/layout/svg/limits.rs` | Max `stroke-dasharray` entries; extras dropped |
 | `MAX_DASH_LENGTH` | `1.0e7` | `components/layout/svg/limits.rs` | Max magnitude of a dash length or offset |

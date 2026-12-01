@@ -245,6 +245,7 @@ fn shape_enum_all_variants_constructible() {
         natural_width: None,
         natural_height: None,
         preserve_aspect_ratio: AspectRatio::default(),
+        broken_image: false,
     });
     // All construct without panic.
 }
@@ -363,6 +364,7 @@ fn svg_image_data() {
         natural_width: None,
         natural_height: None,
         preserve_aspect_ratio: AspectRatio::default(),
+        broken_image: false,
     };
     assert_eq!(img.width, 300.0);
     assert_eq!(img.height, 200.0);
@@ -382,6 +384,7 @@ fn svg_image_no_href() {
         natural_width: None,
         natural_height: None,
         preserve_aspect_ratio: AspectRatio::default(),
+        broken_image: false,
     };
     assert!(img.href.is_none());
     assert!(img.image_key.is_none());
