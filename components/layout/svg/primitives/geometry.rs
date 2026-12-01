@@ -330,7 +330,18 @@ fn clamp_geometry_length(v: f32) -> f32 {
 /// `f64`-overflow case. Returns `None` for anything that is not a plain
 /// overflowing number (so garbage keeps its invalid default).
 fn overflow_geometry_length(raw: &str) -> Option<f32> {
-    let n: f64 = raw.trim().parse().ok()?;
+    let s = raw.trim();
+    // Only a plain numeric string can "overflow" `f64`. Reject the special float
+    // keywords that `f64::from_str` also accepts — `inf`/`infinity`/`nan` — so a
+    // literal `width="infinity"` keeps its invalid default (Chrome renders it as
+    // nothing) instead of turning into a huge finite length.
+    let numeric = !s.is_empty()
+        && s.chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
+    if !numeric {
+        return None;
+    }
+    let n: f64 = s.parse().ok()?;
     n.is_infinite().then(|| clamp_geometry_length(n as f32))
 }
 
