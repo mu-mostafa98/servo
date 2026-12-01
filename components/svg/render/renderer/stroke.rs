@@ -84,9 +84,12 @@ pub(crate) fn dash_intervals(
         let remaining = seg_len - pos;
         let consume = remaining.min(seg_rem);
 
-        if is_dash && consume > 0.0 {
+        if is_dash {
             let t0 = pos / seg_len;
             let t1 = (pos + consume) / seg_len;
+            // A zero-length dash (consume == 0) still records a dot position:
+            // with a round/square cap it strokes as a dot/square (SVG 1.1 §11.4),
+            // exactly like a zero-length subpath.
             intervals.push((t0, t1));
         }
 
@@ -443,7 +446,11 @@ fn emit_rotated_rects_for_segment(
     {
         let intervals = dash_intervals(len, dash_array, stroke.dash_offset);
         for (t0, t1) in intervals {
-            if t1 <= t0 {
+            // A zero-length dash paints nothing with a butt cap, but a
+            // round/square cap strokes it as a dot/square (SVG 1.1 §11.4). The
+            // zero-width rect below is expanded by `draw_capped_rect` into that
+            // dot/square.
+            if t1 <= t0 && stroke.line_cap == LineCap::Butt {
                 continue;
             }
             let dash_start = -len / 2.0 + t0 * len;

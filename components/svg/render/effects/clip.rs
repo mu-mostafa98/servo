@@ -235,7 +235,17 @@ fn resolve_clip_path_def(
     });
 
     match geometries.len() {
-        0 => {},
+        0 => {
+            // An empty `<clipPath>` clips everything (nothing is inside it), so
+            // the referencing element must not render — matching Chrome. Express
+            // this as a zero-area clip rect: WebRender clips everything outside
+            // it, and the vello `ComplexClip` carries a zero-area path too.
+            let empty = ClipGeometry::Rect {
+                bounds: LayoutRect::zero(),
+            };
+            current_chain =
+                define_clip_for_geometry(&empty, spatial_id, current_chain, wr, complex);
+        },
         1 => {
             current_chain =
                 define_clip_for_geometry(&geometries[0], spatial_id, current_chain, wr, complex);

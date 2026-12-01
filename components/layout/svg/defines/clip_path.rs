@@ -49,9 +49,10 @@ impl DefinitionParser for ClipPathParser {
         // fill rule for shapes that do not set their own.
         let clip_rule = parse_clip_rule(&element);
         let children = collect_def_content(node, builder);
-        if children.is_empty() {
-            return None;
-        }
+        // An empty `<clipPath>` is still a valid clip — it clips everything, so
+        // the clipped element is not rendered (Chrome does this). Register it
+        // with an empty content root so the renderer can distinguish it from a
+        // broken reference (which instead means "no clip").
         Some((
             id,
             ClipPathDef {

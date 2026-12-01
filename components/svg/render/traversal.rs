@@ -199,6 +199,9 @@ struct EffectParams<'a> {
 enum ResolvedMask {
     Raster(Rc<MaskRaster>),
     Clips(Vec<MaskClip>),
+    /// The mask reference resolves but has no renderable content: an empty mask
+    /// is all-transparent, so the masked element is hidden entirely.
+    Empty,
 }
 
 // ======================= Tree Traversal =======================
@@ -601,8 +604,15 @@ fn resolve_node_mask(
 
     // Fall back to geometric clips only for non-rasterizable mask content (e.g.
     // a text-only mask, which has no shape leaves to rasterize).
-    build_mask_clips(node, cur_origin, cur_spatial_id, parent_clip_chain, wr, defs)
-        .map(ResolvedMask::Clips)
+    if let Some(clips) =
+        build_mask_clips(node, cur_origin, cur_spatial_id, parent_clip_chain, wr, defs)
+    {
+        return Some(ResolvedMask::Clips(clips));
+    }
+
+    // The mask reference resolves but has no content: an empty mask is
+    // all-transparent, so the element is hidden entirely (matching Chrome).
+    Some(ResolvedMask::Empty)
 }
 
 // ======================= Transforms =======================
@@ -654,6 +664,12 @@ fn emit_element(
     sink: &RasterSink,
     defs: Defs<'_>,
 ) {
+    // An empty mask hides the element entirely (a mask with no content is
+    // all-transparent), so draw nothing — matching Chrome.
+    if matches!(params.mask, Some(ResolvedMask::Empty)) {
+        return;
+    }
+
     match &node.tag {
         SvgTag::Shape(shape) => emit_shape(
             shape,
@@ -786,6 +802,7 @@ fn emit_shape(
                     draw(mask_clip.chain, &combined, None);
                 }
             },
+            Some(ResolvedMask::Empty) => {},
             None => {
                 draw(node_clip_chain, params.complex_clips, None);
             },

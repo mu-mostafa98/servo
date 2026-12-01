@@ -78,9 +78,10 @@ impl DefinitionParser for MaskParser {
             _ => MaskUnits::ObjectBoundingBox,
         };
         let children = collect_def_content(node, builder);
-        if children.is_empty() {
-            return None;
-        }
+        // An empty `<mask>` is still a valid mask — it is all-transparent, so it
+        // hides the masked element entirely (Chrome does this). Register it with
+        // an empty content root so the renderer can distinguish it from a broken
+        // reference (which instead means "no mask").
         Some((
             id,
             MaskDef {
