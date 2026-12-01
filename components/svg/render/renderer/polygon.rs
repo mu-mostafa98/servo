@@ -40,7 +40,12 @@ impl Render for Polygon {
             return;
         }
 
-        let bez = points_to_bez(&points, true);
+        // A two-point polygon is a degenerate closed shape (zero area): its fill
+        // is nothing and its stroke is just the segment between the two points.
+        // Keeping it closed makes kurbo's stroke of the zero-area outline draw
+        // nothing, so treat it as an open path (like a `<polyline>`) so the
+        // stroke renders the segment — matching Chrome.
+        let bez = points_to_bez(&points, points.len() > 2);
         // CPU-rasterized shapes bypass reference frames, so fold the nested
         // viewBox translation into the raster position explicitly.
         let raster_origin = LayoutPoint::new(

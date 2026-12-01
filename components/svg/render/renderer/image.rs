@@ -8,13 +8,17 @@
 //! (image already loaded), the image is drawn with `push_image`. The rendered
 //! rect is computed by applying `preserveAspectRatio` (default `xMidYMid meet`)
 //! to fit the image's natural dimensions within the viewport — avoiding
-//! distortion. Otherwise — image not yet loaded, failed to load, or a vector
-//! image — a placeholder (gray rect with an X) marks the image area. Once a
-//! pending image loads, script triggers a reflow that re-resolves the key to
-//! `Some` and the real image is drawn on the next paint.
+//! distortion. A failed load is handled by the layout layer, which substitutes
+//! the shared broken-image icon (rippy.png); this renderer then draws that icon
+//! plus a 1px inset border, matching the HTML `<img>` broken-image treatment.
+//! A still-pending image (key not yet resolved) draws nothing until a reflow
+//! re-resolves the key once the image loads.
 
-use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSize};
-use webrender_api::{AlphaType, ColorF, CommonItemProperties, ImageRendering, SpaceAndClipInfo};
+use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSideOffsets, LayoutSize};
+use webrender_api::{
+    AlphaType, BorderDetails, BorderRadius, BorderSide, BorderStyle, ColorF, CommonItemProperties,
+    ImageRendering, NormalBorder, SpaceAndClipInfo,
+};
 
 use crate::model::element::image::SvgImage;
 use crate::render::renderer::{Render, RenderContext};
@@ -57,7 +61,8 @@ impl Render for SvgImage {
         );
 
         if let Some(image_key) = self.image_key {
-            // Image is loaded — draw the raster image, filling the fitted rect.
+            // Image is loaded (or the shared broken-image icon was substituted) —
+            // draw the raster image, filling the fitted rect.
             let key = to_wr_image_key(image_key);
             ctx.wr.push_image(
                 &common,
@@ -67,31 +72,38 @@ impl Render for SvgImage {
                 key,
                 ColorF::WHITE,
             );
-            return;
         }
 
-        // No image key yet (pending / failed / vector) — placeholder.
-        let placeholder = ColorF::new(0.85, 0.85, 0.85, 0.4);
-        ctx.wr.push_rect(&common, bounds, placeholder);
-
-        // Diagonal X to indicate missing/broken image.
-        let line_color = ColorF::new(0.6, 0.6, 0.6, 0.8);
-        for (sx, sy, ex, _ey) in [
-            (bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y),
-            (bounds.max.x, bounds.min.y, bounds.min.x, bounds.max.y),
-        ] {
-            let lb = LayoutRect::from_origin_and_size(
-                LayoutPoint::new(sx.min(ex), sy),
-                LayoutSize::new((ex - sx).abs().max(1.0), 1.0),
+        // A failed load draws the same 1px inset border as a broken HTML <img>.
+        if self.broken_image {
+            let viewport = LayoutRect::from_origin_and_size(
+                LayoutPoint::new(x, y),
+                LayoutSize::new(vp_w, vp_h),
             );
-            let lc = CommonItemProperties::new(
-                lb,
+            let border_side = BorderSide {
+                color: ColorF::BLACK,
+                style: BorderStyle::Inset,
+            };
+            let border_common = CommonItemProperties::new(
+                viewport,
                 SpaceAndClipInfo {
                     spatial_id: ctx.spatial_id,
                     clip_chain_id: ctx.clip_chain_id,
                 },
             );
-            ctx.wr.push_rect(&lc, lb, line_color);
+            ctx.wr.push_border(
+                &border_common,
+                viewport,
+                LayoutSideOffsets::new_all_same(1.0),
+                BorderDetails::Normal(NormalBorder {
+                    left: border_side,
+                    right: border_side,
+                    top: border_side,
+                    bottom: border_side,
+                    radius: BorderRadius::zero(),
+                    do_aa: true,
+                }),
+            );
         }
     }
 }

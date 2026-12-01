@@ -44,7 +44,9 @@ use self::basic_shape::basic_shape_clip_from_computed;
 use self::fill::apply_fill_presentation_attrs;
 use self::filter::apply_filter_attribute;
 use self::marker::apply_marker_presentation_attrs;
-use self::stroke::{apply_stroke_presentation_attrs, correct_invalid_stroke_width};
+use self::stroke::{
+    apply_stroke_presentation_attrs, correct_dash_offset_phase, correct_invalid_stroke_width,
+};
 
 // ======================= FromComputedValues Trait =======================
 
@@ -336,6 +338,7 @@ pub(crate) fn build_style(
     if stylo_resolved {
         correct_invalid_stroke_width(&element, &mut style);
     }
+    correct_dash_offset_phase(&element, &mut style);
     apply_render_hints_from_attrs(&element, &mut style);
     apply_clip_rule_attr(&element, &mut style);
     if let Some(inherited) = inherited {

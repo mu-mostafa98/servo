@@ -135,7 +135,7 @@ pub(crate) fn build_text_node<'dom>(
     // Shape each run first (so total_advance reflects real glyph widths),
     // then compute cumulative advance_offset and apply the <text>'s
     // text-anchor as a single shift on the first run.
-    let shaped = runs
+    let mut shaped = runs
         .into_iter()
         .map(|(mut span, run_node, placement)| {
             shape_text_span(&mut span, run_node, context);
@@ -145,13 +145,58 @@ pub(crate) fn build_text_node<'dom>(
             (span, run_node, placement.is_some())
         })
         .collect::<Vec<_>>();
+
+    // RTL handling for the multi-run line. `direction="rtl"` on the <text> is the
+    // paragraph embedding level; each run was already shaped with it (inherited
+    // into the tspans), so the per-run glyphs are in visual order. The per-run
+    // `rtl` flag also mirrors the *per-run* anchor, which is wrong for a multi-run
+    // line — the whole line is anchored once, not each run — so clear it here and
+    // mirror the line anchor below instead.
+    let paragraph_rtl = get("direction")
+        .as_deref()
+        .map(|d| d.trim().eq_ignore_ascii_case("rtl"))
+        .unwrap_or(false);
+    // Whether the line's *content* is itself RTL (Arabic/Hebrew): an RTL run flows
+    // right-to-left, so the runs advance with a negative pen. Latin inside an RTL
+    // paragraph is an LTR run and keeps the positive (left-to-right) pen.
+    let whole_text_rtl = {
+        let para_level = if paragraph_rtl {
+            unicode_bidi::Level::rtl()
+        } else {
+            unicode_bidi::Level::ltr()
+        };
+        let whole_text: String = shaped.iter().map(|(s, _, _)| s.text.as_str()).collect();
+        let bidi = BidiInfo::new(&whole_text, Some(para_level));
+        bidi.paragraphs
+            .first()
+            .and_then(|p| {
+                let (_, runs) = bidi.visual_runs(p, p.range.clone());
+                runs.first().map(|r| bidi.levels[r.start].is_rtl())
+            })
+            .unwrap_or(false)
+    };
+    for (span, _, _) in shaped.iter_mut() {
+        span.rtl = false;
+    }
+
     // Group the shaped runs into text chunks (§11.6.2): a run with an explicit
     // x starts a new chunk; runs without x flow on within the current chunk.
     // `text-anchor` shifts each chunk as a whole relative to its anchor point
     // (the chunk's x, or the line origin for the leading chunk).
-    let line_anchor = css_text_anchor(node, context)
+    let mut line_anchor = css_text_anchor(node, context)
         .unwrap_or_else(|| parse_text_anchor(get("text-anchor")))
         .alignment_offset();
+    if paragraph_rtl {
+        // The anchor is relative to the paragraph direction. An RTL run is laid
+        // out right-to-left so the anchor flips sign; an LTR run inside an RTL
+        // paragraph is still laid out left-to-right but anchored at the right
+        // edge, so it shifts by the mirror of the LTR offset.
+        line_anchor = if whole_text_rtl {
+            -line_anchor
+        } else {
+            -1.0 - line_anchor
+        };
+    }
     // Per run: the chunk's anchor shift when the run starts a chunk, 0.0
     // otherwise.
     let mut chunk_shift_at = vec![0.0f32; shaped.len()];
@@ -204,10 +249,20 @@ pub(crate) fn build_text_node<'dom>(
         // are stored relative to the run's own origin, so a flowing run is
         // offset by the absolute pen position.
         if span.x.is_empty() {
-            span.advance_offset = pen + chunk_shift_at[i];
-            pen += chunk_shift_at[i];
+            if whole_text_rtl {
+                // Flowing run in an RTL line: its right edge sits at the pen.
+                span.advance_offset = pen - span.total_advance();
+            } else {
+                span.advance_offset = pen + chunk_shift_at[i];
+                pen += chunk_shift_at[i];
+            }
         } else {
-            span.advance_offset = chunk_shift_at[i];
+            if whole_text_rtl {
+                // Anchored run in an RTL line: right edge at origin + anchor shift.
+                span.advance_offset = chunk_shift_at[i] - span.total_advance();
+            } else {
+                span.advance_offset = chunk_shift_at[i];
+            }
             pen = span.origin_x() + chunk_shift_at[i];
         }
         // The chunk's anchor shift is already folded into `advance_offset`, so
@@ -224,7 +279,11 @@ pub(crate) fn build_text_node<'dom>(
             }
         }
         dy_pen += span.dy.iter().sum::<f32>();
-        pen += span.total_advance();
+        if whole_text_rtl {
+            pen -= span.total_advance();
+        } else {
+            pen += span.total_advance();
+        }
         let (run_style, run_transforms, _color) =
             build_style(run_node, context, css_rules, None, None, view_width, view_height);
         let run_id = extract_id(&run_node.as_element()?);
@@ -308,7 +367,17 @@ fn collect_text_runs<'dom>(
     for (i, child) in children.iter().enumerate() {
         if let Some(child_elem) = child.as_element() {
             if child_elem.local_name() == &local_name!("tspan") {
-                let get = |n: &str| get_attr(&child_elem, n);
+                let get = |n: &str| {
+                    get_attr(&child_elem, n).or_else(|| {
+                        // `direction` is inherited: a <tspan> without its own
+                        // `direction` inherits the containing <text>'s value.
+                        if n == "direction" {
+                            get_attr(&parent_elem, n)
+                        } else {
+                            None
+                        }
+                    })
+                };
                 if let Some(mut span) = build_text(*child, &get, fs, None, css_text_anchor(*child, context)) {
                     // Inherit the <text>'s baseline when the <tspan> does not
                     // set y explicitly.

@@ -20,6 +20,15 @@
 /// any proportional scaling done downstream.
 pub(crate) const MAX_VIEWPORT_DIMENSION: f32 = 1.0e7;
 
+/// Maximum magnitude of any shape geometry coordinate or dimension (`x`/`y`,
+/// `width`/`height`, circle/ellipse center and radii, line endpoints), in user
+/// units. An overflowing length such as `width="1e999"` parses to
+/// `f32::INFINITY` and would otherwise yield infinite bounds that the
+/// rasterizer drops, rendering nothing. Clamping to this keeps the value finite
+/// (and far beyond any real viewport), so the shape fills the viewport and
+/// clips — matching Chrome, which clamps huge lengths the same way.
+pub(crate) const MAX_GEOMETRY_LENGTH: f32 = 1.0e7;
+
 /// Maximum number of path segments accepted from a `d` attribute. A path with
 /// more segments than this is rejected and renders nothing.
 pub(crate) const MAX_PATH_SEGMENTS: usize = 1_000_000;
@@ -29,7 +38,7 @@ pub(crate) const MAX_PATH_SEGMENTS: usize = 1_000_000;
 pub(crate) const MAX_POINTS: usize = 1_000_000;
 
 /// Maximum stroke width, in user units.
-pub(crate) const MAX_STROKE_WIDTH: f32 = 1.0e7;
+pub(crate) const MAX_STROKE_WIDTH: f32 = 1.0e5;
 
 /// Maximum `stroke-miterlimit`. Miter joins past this behave like a bevel
 /// fallback downstream, but capping here keeps the input bounded regardless.

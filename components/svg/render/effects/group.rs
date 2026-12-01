@@ -115,8 +115,13 @@ fn composite_group_content(
         return GroupComposite::Empty;
     };
 
-    // Intersect with an ancestor sub-viewport clip (when present).
+    // Intersect with an ancestor sub-viewport clip (when present). `union` is in
+    // the node's local space (before `raster_offset`), while `clip_rect` is in
+    // the raster space, so translate the union by `raster_offset` before the
+    // intersection and translate the result back.
     if let Some(clip) = clip_rect {
+        let rx = raster_offset.x as f64;
+        let ry = raster_offset.y as f64;
         let clip = Rect::new(
             clip.min.x as f64,
             clip.min.y as f64,
@@ -124,10 +129,10 @@ fn composite_group_content(
             clip.max.y as f64,
         );
         union = Rect::new(
-            union.x0.max(clip.x0),
-            union.y0.max(clip.y0),
-            union.x1.min(clip.x1),
-            union.y1.min(clip.y1),
+            (union.x0 + rx).max(clip.x0) - rx,
+            (union.y0 + ry).max(clip.y0) - ry,
+            (union.x1 + rx).min(clip.x1) - rx,
+            (union.y1 + ry).min(clip.y1) - ry,
         );
         if union.width() <= 0.0 || union.height() <= 0.0 {
             return GroupComposite::Empty;

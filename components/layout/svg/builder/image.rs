@@ -14,7 +14,7 @@ use servo_svg::element::SvgImage;
 use servo_svg::resource::ResourceKey;
 use web_atoms::ns;
 
-use crate::context::LayoutContext;
+use crate::context::{LayoutContext, ResolveImageError};
 use crate::svg::primitives::attrs::{get_attr, parse_length_value};
 use crate::svg::primitives::geometry::resolve_length_percentage;
 use crate::svg::primitives::viewport::parse_aspect_ratio;
@@ -81,18 +81,25 @@ pub(super) fn build_image_tag(
     // are available to the `auto` derivation below. A None/empty href, a
     // pending load, or a decode failure all yield `None`, in which case the
     // renderer falls back to a placeholder and a reflow re-resolves once ready.
+    // A *failed* load is distinguished from a pending one so the shared
+    // broken-image icon (rippy.png) can be substituted.
+    let mut broken_image = false;
     let resolved_image = href.as_deref().and_then(|href_str| {
         let base = node.base_url();
         let resolved = base.join(href_str.trim()).ok()?;
-        context
-            .image_resolver
-            .get_cached_image_for_url(
-                node.opaque(),
-                resolved,
-                LayoutImageDestination::BoxTreeConstruction,
-                InternalRequest::No,
-            )
-            .ok()
+        match context.image_resolver.get_cached_image_for_url(
+            node.opaque(),
+            resolved,
+            LayoutImageDestination::BoxTreeConstruction,
+            InternalRequest::No,
+        ) {
+            Ok(image) => Some(image),
+            Err(ResolveImageError::LoadError) => {
+                broken_image = true;
+                None
+            },
+            Err(_) => None,
+        }
     });
     let natural: Option<(u32, u32)> = resolved_image.as_ref().map(|image| {
         let md = image.metadata();
@@ -133,6 +140,14 @@ pub(super) fn build_image_tag(
                 })
                 .unwrap_or((None, None, None))
         },
+        None if broken_image => {
+            // A failed load falls back to the shared broken-image icon (rippy.png),
+            // so the renderer draws the same placeholder as a broken HTML <img>.
+            let icon = context.image_resolver.image_cache.get_broken_image_icon();
+            let key = icon.as_ref().and_then(|i| i.id).map(image_key_to_resource);
+            let nat = icon.as_ref().map(|i| (i.metadata.width, i.metadata.height));
+            (key, nat.map(|n| n.0), nat.map(|n| n.1))
+        },
         None => (None, None, None),
     };
 
@@ -151,6 +166,7 @@ pub(super) fn build_image_tag(
         natural_width,
         natural_height,
         preserve_aspect_ratio,
+        broken_image,
     })
 }
 

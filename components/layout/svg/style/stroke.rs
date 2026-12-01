@@ -234,3 +234,34 @@ pub(crate) fn correct_invalid_stroke_width(element: &ServoLayoutElement, style: 
         }
     }
 }
+
+/// Re-read the raw `stroke-dashoffset` and reduce it modulo the dash pattern
+/// length using f64 precision, then store the (small) reduced phase.
+///
+/// A huge offset such as `stroke-dashoffset="999999999"` is rounded to `1e9`
+/// when it reaches us as f32 (Stylo/CSS length parsing), and `1e9 % pattern`
+/// collapses to a multiple of the pattern — so the dashes start at the wrong
+/// phase. Reducing the raw value in f64 first preserves the exact phase and
+/// matches Chrome.
+pub(crate) fn correct_dash_offset_phase(element: &ServoLayoutElement, style: &mut NodeStyle) {
+    let Some(stroke) = style.stroke.as_mut() else {
+        return;
+    };
+    let Some(dash_array) = stroke.dash_array.as_ref() else {
+        return;
+    };
+    let pattern_len: f64 = dash_array.iter().map(|&d| d as f64).sum();
+    if pattern_len <= 1e-6 {
+        return;
+    }
+    // Only the unitless numeric form is reduced precisely; a unit-bearing value
+    // is rare for `stroke-dashoffset` and keeps the existing f32 path.
+    let Some(value) = get_attr(element, "stroke-dashoffset") else {
+        return;
+    };
+    let Ok(n) = value.trim().parse::<f64>() else {
+        return;
+    };
+    let reduced = ((n % pattern_len) + pattern_len) % pattern_len;
+    stroke.dash_offset = reduced as f32;
+}

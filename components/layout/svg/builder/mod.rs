@@ -175,6 +175,25 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         vw: f32,
         vh: f32,
     ) -> Option<(Arc<SvgNode>, CrossRef)> {
+        // Text/whitespace/comment children produce no render node (and are never
+        // cached), so return before the cache lookup — otherwise every whitespace
+        // node between elements emits a noisy `build <node> [NoEntry]` line.
+        let Some(element) = node.as_element() else {
+            return None;
+        };
+
+        // A childless container renders nothing (a container's only effect is on
+        // its children), so skip it before the style/cache work — and crucially
+        // before consuming the expansion budget below, so a huge flat `<g/>` flood
+        // stays cheap and does not eat the budget meant for real content.
+        if matches!(
+            element.local_name().as_ref(),
+            "g" | "defs" | "symbol" | "switch"
+        ) && node.dom_children().next().is_none()
+        {
+            return None;
+        }
+
         // Global expansion budget: cap the total work of a single build so that
         // pathological `<use>` graphs — exponential "billion laughs" fan-out,
         // quadratic blow-up, command amplification — terminate (§5.6; README
@@ -184,13 +203,6 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
             return None;
         }
         state.nodes += 1;
-
-        // Text/whitespace/comment children produce no render node (and are never
-        // cached), so return before the cache lookup — otherwise every whitespace
-        // node between elements emits a noisy `build <node> [NoEntry]` line.
-        if node.as_element().is_none() {
-            return None;
-        }
 
         // Only clean, non-root, non-shadow subtrees are cacheable. The root is
         // excluded because it is returned by value as `SvgTree::root`; shadow

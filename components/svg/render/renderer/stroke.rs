@@ -636,39 +636,78 @@ pub(crate) fn stroke_rect(
     if let Some(PaintServer::Solid(svg_color)) = &paint {
         let mut color = to_colorf(svg_color);
         color.a *= stroke.opacity.get() * ctx.style.opacity.get();
-        let widths = LayoutSideOffsets::new(
-            stroke_width_y,
-            stroke_width_x,
-            stroke_width_y,
-            stroke_width_x,
-        );
-        let details = BorderDetails::Normal(NormalBorder {
-            left: BorderSide {
-                color,
-                style: BorderStyle::Solid,
-            },
-            right: BorderSide {
-                color,
-                style: BorderStyle::Solid,
-            },
-            top: BorderSide {
-                color,
-                style: BorderStyle::Solid,
-            },
-            bottom: BorderSide {
-                color,
-                style: BorderStyle::Solid,
-            },
-            radius: outer_radii.unwrap_or(BorderRadius {
-                top_left: LayoutSize::zero(),
-                top_right: LayoutSize::zero(),
-                bottom_left: LayoutSize::zero(),
-                bottom_right: LayoutSize::zero(),
-            }),
-            do_aa: true,
-        });
-        let common = make_common_props(outer_bounds, ctx.spatial_id, ctx.clip_chain_id);
-        ctx.wr.push_border(&common, outer_bounds, widths, details);
+
+        // A circle/ellipse stroke whose half-width exceeds a radius has its inner
+        // edge pass through the centre; Skia (and thus Chrome) emits the annulus
+        // `[half - r, half + r]` in that case, but WebRender's `push_border` clamps
+        // the inner radius to 0 and produces a solid disk. Render the ring via a
+        // clip chain so an astronomically wide stroke leaves the viewport instead
+        // of filling it.
+        if radii.is_some_and(|r| half_x > r.top_left.width && half_y > r.top_left.height) {
+            let r = outer_radii.expect("radii present in the ring branch");
+            let outer_clip = ctx.wr.define_clip_rounded_rect(
+                ctx.spatial_id,
+                ComplexClipRegion {
+                    rect: outer_bounds,
+                    radii: r,
+                    mode: ClipMode::Clip,
+                },
+            );
+            let inner_radii = deflate_radii(r, bounds.size().width, bounds.size().height);
+            let inner_bounds = deflate_rect(outer_bounds, bounds.size().width, bounds.size().height);
+            let inner_clip = ctx.wr.define_clip_rounded_rect(
+                ctx.spatial_id,
+                ComplexClipRegion {
+                    rect: inner_bounds,
+                    radii: inner_radii,
+                    mode: ClipMode::ClipOut,
+                },
+            );
+            let band_clip = ctx.wr.define_clip_chain(
+                clip_chain_option(ctx.clip_chain_id),
+                [outer_clip, inner_clip],
+            );
+
+            let saved_clip = ctx.clip_chain_id;
+            ctx.clip_chain_id = band_clip;
+            let common = make_common_props(outer_bounds, ctx.spatial_id, ctx.clip_chain_id);
+            ctx.wr.push_rect(&common, outer_bounds, color);
+            ctx.clip_chain_id = saved_clip;
+        } else {
+            let widths = LayoutSideOffsets::new(
+                stroke_width_y,
+                stroke_width_x,
+                stroke_width_y,
+                stroke_width_x,
+            );
+            let details = BorderDetails::Normal(NormalBorder {
+                left: BorderSide {
+                    color,
+                    style: BorderStyle::Solid,
+                },
+                right: BorderSide {
+                    color,
+                    style: BorderStyle::Solid,
+                },
+                top: BorderSide {
+                    color,
+                    style: BorderStyle::Solid,
+                },
+                bottom: BorderSide {
+                    color,
+                    style: BorderStyle::Solid,
+                },
+                radius: outer_radii.unwrap_or(BorderRadius {
+                    top_left: LayoutSize::zero(),
+                    top_right: LayoutSize::zero(),
+                    bottom_left: LayoutSize::zero(),
+                    bottom_right: LayoutSize::zero(),
+                }),
+                do_aa: true,
+            });
+            let common = make_common_props(outer_bounds, ctx.spatial_id, ctx.clip_chain_id);
+            ctx.wr.push_border(&common, outer_bounds, widths, details);
+        }
     } else if let Some(PaintServer::Gradient(def)) = &paint {
         let def = Arc::clone(def);
         // Gradient border: clip a full-rect gradient fill to a band between the

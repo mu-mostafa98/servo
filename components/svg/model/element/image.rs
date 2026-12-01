@@ -36,4 +36,8 @@ pub struct SvgImage {
     /// Parsed `preserveAspectRatio` attribute — how the image should be fitted
     /// within its viewport. Defaults to `xMidYMid meet` per the SVG spec.
     pub preserve_aspect_ratio: AspectRatio,
+    /// True when the referenced image failed to load. The renderer then draws
+    /// the shared broken-image icon (rippy.png) and a 1px inset border, matching
+    /// the HTML `<img>` broken-image treatment.
+    pub broken_image: bool,
 }

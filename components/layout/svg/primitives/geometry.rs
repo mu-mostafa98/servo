@@ -21,7 +21,7 @@ use servo_svg::units::Length;
 use style::values::computed::{Length as CssLength, LengthPercentage};
 use style::values::generics::length::GenericLengthPercentageOrAuto;
 
-use crate::svg::limits::MAX_PATH_SEGMENTS;
+use crate::svg::limits::{MAX_GEOMETRY_LENGTH, MAX_PATH_SEGMENTS};
 use crate::svg::primitives::attrs::{get_attr, parse_length_resolved, parse_points};
 
 const SVG_DEFAULT_FONT_SIZE: f32 = 16.0;
@@ -314,12 +314,38 @@ fn resolve_radius(lp: &LengthPercentage, reference: f32) -> Option<f32> {
     (v >= 0.0).then_some(v)
 }
 
+/// Clamp a parsed geometry length to a finite magnitude so an overflowing value
+/// (e.g. `width="1e999"` → `f32::INFINITY`) still renders — filling the viewport
+/// and clipping — instead of producing infinite bounds the rasterizer drops.
+fn clamp_geometry_length(v: f32) -> f32 {
+    v.clamp(-MAX_GEOMETRY_LENGTH, MAX_GEOMETRY_LENGTH)
+}
+
+/// Recover a geometry length whose literal overflowed `f64` (e.g. `width="1e999"`).
+///
+/// `svgtypes` rejects such a number as invalid because it is non-finite, but
+/// Chrome treats it as a huge finite length and clamps it to the viewport. A
+/// value that overflows `f32` but not `f64` (`1e308`) already reaches here as
+/// `f32::INFINITY` through the normal parse path; this helper only catches the
+/// `f64`-overflow case. Returns `None` for anything that is not a plain
+/// overflowing number (so garbage keeps its invalid default).
+fn overflow_geometry_length(raw: &str) -> Option<f32> {
+    let n: f64 = raw.trim().parse().ok()?;
+    n.is_infinite().then(|| clamp_geometry_length(n as f32))
+}
+
 /// Parse a DOM length attribute with no percentage resolution (used for
 /// `width`/`height`/`r`, whose percentage references differ or are out of
 /// scope for this layer).
 fn dom_length(name: &str, get: &dyn Fn(&str) -> Option<String>, fs: f32) -> f32 {
     use crate::svg::primitives::attrs::parse_length;
-    parse_length(name, get, fs).unwrap_or(0.0)
+    match parse_length(name, get, fs) {
+        Ok(v) => clamp_geometry_length(v),
+        Err(_) => get(name)
+            .as_deref()
+            .and_then(overflow_geometry_length)
+            .unwrap_or(0.0),
+    }
 }
 
 /// Parse a DOM length attribute, resolving percentages against `reference`.
@@ -329,7 +355,13 @@ fn dom_length_resolved(
     fs: f32,
     reference: f32,
 ) -> f32 {
-    parse_length_resolved(name, get, fs, reference).unwrap_or(0.0)
+    match parse_length_resolved(name, get, fs, reference) {
+        Ok(v) => clamp_geometry_length(v),
+        Err(_) => get(name)
+            .as_deref()
+            .and_then(overflow_geometry_length)
+            .unwrap_or(0.0),
+    }
 }
 
 /// Parse a DOM radius attribute (`rx`/`ry`), resolving percentages against
@@ -340,9 +372,14 @@ fn parse_radius(
     fs: f32,
     reference: f32,
 ) -> Option<f32> {
-    parse_length_resolved(name, get, fs, reference)
-        .ok()
-        .and_then(|v| (v >= 0.0).then_some(v))
+    let v = match parse_length_resolved(name, get, fs, reference) {
+        Ok(v) => clamp_geometry_length(v),
+        Err(_) => get(name)
+            .as_deref()
+            .and_then(overflow_geometry_length)
+            .unwrap_or(0.0),
+    };
+    (v >= 0.0).then_some(v)
 }
 
 /// Parse the `pathLength` presentation attribute (a positive number).

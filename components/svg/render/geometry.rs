@@ -278,7 +278,8 @@ impl Shape {
                 Some(bez)
             },
             Shape::Polyline(p) => (p.points.len() >= 2).then(|| points_to_bez(&p.points, false)),
-            Shape::Polygon(p) => (p.points.len() >= 3).then(|| points_to_bez(&p.points, true)),
+            Shape::Polygon(p) => (p.points.len() >= 2)
+                .then(|| points_to_bez(&p.points, p.points.len() > 2)),
             Shape::Path(p) => Some(path_data_to_bez(&p.path)),
         }
     }
