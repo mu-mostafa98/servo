@@ -17,6 +17,7 @@ use webrender_api::units::{LayoutPoint, LayoutSize};
 
 use crate::model::document::{SvgTree, ViewBox};
 use crate::model::element::{Container, SvgNode, SvgTag};
+use crate::model::style::paint::{LineCap, LineJoin};
 use crate::render::renderer::transform::compute_transform_matrix;
 use crate::render::traversal::compute_viewbox_transform;
 
@@ -125,19 +126,206 @@ fn hit_test_node(node: &SvgNode, point: Point2D<f32, ()>) -> Option<usize> {
         return None;
     }
 
-    // Fill-only hit testing: a shape with no fill is never a target.
-    if node.style.fill.is_none() {
-        return None;
-    }
-
+    // Hit testing follows `pointer-events: visiblePainted` (the SVG default): a
+    // shape is a target inside its fill area (when it has a fill) or inside its
+    // stroke area (when it has a nonzero-width stroke). A `<line>` has no fill
+    // area, so it is only pressable through its stroke.
     match &node.tag {
         SvgTag::Shape(shape) => {
-            let bez = shape.to_bez_path()?;
-            if bez.contains(kurbo::Point::new(local.x as f64, local.y as f64)) {
+            let Some(bez) = shape.to_bez_path() else {
+                return None;
+            };
+            let point = kurbo::Point::new(local.x as f64, local.y as f64);
+            if node.style.fill.is_some() && bez.contains(point) {
+                return node.source_node;
+            }
+            if stroke_area_contains(node, &bez, point) {
                 return node.source_node;
             }
         },
         SvgTag::Text(_) | SvgTag::Image(_) | SvgTag::Container(_) => {},
     }
     None
+}
+
+/// Whether `point` lies within the node's stroke area: inside the outline the
+/// stroke would paint for `bez` under the node's stroke width, cap, join and
+/// miter limit.
+///
+/// This mirrors `pointer-events: visiblePainted`'s stroke half — matching the
+/// painted stroke area means expanding the centerline ([`bez`]) into its stroke
+/// outline and testing containment, which also covers round/square line caps.
+/// A node with no stroke paint or a zero width has no stroke area.
+fn stroke_area_contains(node: &SvgNode, bez: &kurbo::BezPath, point: kurbo::Point) -> bool {
+    let Some(stroke) = &node.style.stroke else {
+        return false;
+    };
+    if stroke.paint_server.is_none() {
+        return false;
+    }
+    let width = stroke.width.get();
+    if width <= 0.0 {
+        return false;
+    }
+    let kurbo_stroke = kurbo::Stroke::new(width as f64)
+        .with_caps(match stroke.line_cap {
+            LineCap::Butt => kurbo::Cap::Butt,
+            LineCap::Round => kurbo::Cap::Round,
+            LineCap::Square => kurbo::Cap::Square,
+        })
+        .with_join(match stroke.line_join {
+            // `miter-clip` and `arcs` have no kurbo equivalent; both behave
+            // like a miter for the purposes of the painted area.
+            LineJoin::Miter | LineJoin::MiterClip | LineJoin::Arcs => kurbo::Join::Miter,
+            LineJoin::Round => kurbo::Join::Round,
+            LineJoin::Bevel => kurbo::Join::Bevel,
+        })
+        .with_miter_limit(f64::from(stroke.miter_limit).max(1.0));
+    let outline = kurbo::stroke(bez.iter(), &kurbo_stroke, &kurbo::StrokeOpts::default(), 0.1);
+    outline.contains(point)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::element::shape::{Circle, Ellipse, Line, Rectangle, Shape};
+    use crate::model::style::paint::{FillParams, StrokeParams};
+    use crate::model::style::paint_servers::PaintServer;
+    use crate::model::style::{FillRule, NodeStyle};
+    use crate::model::units::{Length, Opacity};
+
+    /// The `source_node` every test node records, so a hit is easy to assert.
+    const HIT: Option<usize> = Some(7);
+
+    fn solid() -> PaintServer {
+        PaintServer::Solid(svgtypes::Color::new_rgb(10, 20, 30))
+    }
+
+    fn fill_style() -> NodeStyle {
+        NodeStyle {
+            fill: Some(FillParams {
+                paint_server: Some(solid()),
+                opacity: Opacity::ONE,
+                fill_rule: FillRule::NonZero,
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn stroke_style(width: f32) -> NodeStyle {
+        NodeStyle {
+            stroke: Some(StrokeParams {
+                paint_server: Some(solid()),
+                opacity: Opacity::ONE,
+                width: Length::new(width),
+                line_cap: LineCap::Butt,
+                line_join: LineJoin::Miter,
+                miter_limit: 4.0,
+                dash_array: None,
+                dash_offset: 0.0,
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn node(shape: Shape, style: NodeStyle) -> SvgNode {
+        SvgNode {
+            id: None,
+            tag: SvgTag::Shape(shape),
+            style,
+            transforms: vec![],
+            viewport: None,
+            children: vec![],
+            source_node: Some(7),
+        }
+    }
+
+    fn rect() -> Shape {
+        Shape::Rect(Rectangle {
+            x: Length::new(0.0),
+            y: Length::new(0.0),
+            width: Length::new(100.0),
+            height: Length::new(100.0),
+            rx: None,
+            ry: None,
+            path_length: None,
+        })
+    }
+
+    fn hit(node: &SvgNode, x: f32, y: f32) -> Option<usize> {
+        hit_test_node(node, Point2D::new(x, y))
+    }
+
+    #[test]
+    fn filled_rect_hits_inside_and_misses_outside() {
+        let n = node(rect(), fill_style());
+        assert_eq!(hit(&n, 50.0, 50.0), HIT);
+        assert_eq!(hit(&n, 150.0, 50.0), None);
+    }
+
+    #[test]
+    fn stroke_only_circle_hits_on_the_ring_not_the_center() {
+        // Circle centred at (50, 50) with radius 40 and a 10-unit stroke: the
+        // painted ring spans radii 35..45.
+        let shape = Shape::Circle(Circle {
+            cx: Length::new(50.0),
+            cy: Length::new(50.0),
+            r: Length::new(40.0),
+            path_length: None,
+        });
+        let n = node(shape, stroke_style(10.0));
+        assert_eq!(hit(&n, 50.0, 8.0), HIT, "on the ring (45 units above centre)");
+        assert_eq!(hit(&n, 50.0, 50.0), None, "centre is not painted");
+        assert_eq!(hit(&n, 50.0, 98.0), None, "outside the ring");
+    }
+
+    #[test]
+    fn stroke_only_ellipse_hits_on_the_outline() {
+        let shape = Shape::Ellipse(Ellipse {
+            cx: Length::new(50.0),
+            cy: Length::new(50.0),
+            rx: Some(Length::new(40.0)),
+            ry: Some(Length::new(20.0)),
+            path_length: None,
+        });
+        let n = node(shape, stroke_style(4.0));
+        assert_eq!(hit(&n, 89.0, 50.0), HIT, "on the right edge of the outline");
+        assert_eq!(hit(&n, 50.0, 50.0), None, "centre is not painted");
+    }
+
+    #[test]
+    fn line_is_pressable_through_its_stroke() {
+        let shape = Shape::Line(Line {
+            x1: Length::new(0.0),
+            y1: Length::new(50.0),
+            x2: Length::new(100.0),
+            y2: Length::new(50.0),
+            path_length: None,
+        });
+        let n = node(shape, stroke_style(10.0));
+        assert_eq!(hit(&n, 50.0, 50.0), HIT, "on the line");
+        assert_eq!(hit(&n, 50.0, 60.0), None, "beyond the stroke width");
+        assert_eq!(hit(&n, 110.0, 50.0), None, "beyond the butt cap");
+    }
+
+    #[test]
+    fn zero_width_stroke_is_not_hit() {
+        let shape = Shape::Line(Line {
+            x1: Length::new(0.0),
+            y1: Length::new(50.0),
+            x2: Length::new(100.0),
+            y2: Length::new(50.0),
+            path_length: None,
+        });
+        let n = node(shape, stroke_style(0.0));
+        assert_eq!(hit(&n, 50.0, 50.0), None);
+    }
+
+    #[test]
+    fn pointer_events_none_is_never_hit() {
+        let mut style = fill_style();
+        style.pointer_events_none = true;
+        let n = node(rect(), style);
+        assert_eq!(hit(&n, 50.0, 50.0), None);
+    }
 }
