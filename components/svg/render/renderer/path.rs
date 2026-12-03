@@ -20,6 +20,7 @@ use crate::model::style::{ColorInterpolation, FillParams, FillRule, LineCap, Lin
 use crate::render::geometry::{ComplexClip, path_data_to_bez};
 use crate::render::renderer::{
     Render, RenderContext, color_interpolation, fill_rule, non_scaling_stroke, transform,
+    vello_render_settings,
 };
 use crate::{RasterSink, RasterizedImage};
 
@@ -317,14 +318,8 @@ pub(crate) fn rasterize_bez(
     let translate_x = -origin_x * scale as f64;
     let translate_y = -origin_y * scale as f64;
 
-    let mut context = vello_cpu::RenderContext::new_with(
-        w,
-        h,
-        vello_cpu::RenderSettings {
-            num_threads: 0,
-            ..Default::default()
-        },
-    );
+    let mut context =
+        vello_cpu::RenderContext::new_with(w, h, vello_render_settings(w, h));
     let mut resources = vello_cpu::Resources::new();
     let mut target = vello_cpu::Pixmap::new(w, h);
 

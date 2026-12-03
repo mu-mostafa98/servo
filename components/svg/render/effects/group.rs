@@ -36,6 +36,7 @@ use crate::render::renderer::path::{
     scale_paint, transform_to_affine,
 };
 use crate::render::renderer::transform::compute_transform_matrix;
+use crate::render::renderer::vello_render_settings;
 use crate::{RasterSink, RasterizedImage};
 
 /// One content leaf of a flattened subtree, ready to composite into a shared
@@ -428,14 +429,8 @@ pub(crate) fn render_leaves(
     viewbox_scale: (f32, f32),
     defs: Defs<'_>,
 ) -> Vec<u8> {
-    let mut context = vello_cpu::RenderContext::new_with(
-        w,
-        h,
-        vello_cpu::RenderSettings {
-            num_threads: 0,
-            ..Default::default()
-        },
-    );
+    let mut context =
+        vello_cpu::RenderContext::new_with(w, h, vello_render_settings(w, h));
     let mut resources = vello_cpu::Resources::new();
     let mut target = vello_cpu::Pixmap::new(w, h);
 

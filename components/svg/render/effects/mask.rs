@@ -26,6 +26,7 @@ use crate::model::style::paint_servers::PaintServer;
 use crate::model::units::Opacity;
 use crate::render::EffectLeaf;
 use crate::render::renderer::color_interpolation_of_style;
+use crate::render::renderer::vello_render_settings;
 use crate::render::renderer::path::{
     apply_paint, line_cap_to_kurbo, line_join_to_kurbo, resolve_fill_paint, resolve_stroke_paint,
     scale_paint, transform_to_affine,
@@ -333,14 +334,8 @@ fn rasterize_mask_inner(
     let has_nested = shapes.iter().any(|s| s.nested_mask.is_some());
 
     let rgba: Vec<u8> = if !has_nested {
-        let mut context = vello_cpu::RenderContext::new_with(
-            w,
-            h,
-            vello_cpu::RenderSettings {
-                num_threads: 0,
-                ..Default::default()
-            },
-        );
+        let mut context =
+            vello_cpu::RenderContext::new_with(w, h, vello_render_settings(w, h));
         let mut resources = vello_cpu::Resources::new();
         let mut target = vello_cpu::Pixmap::new(w, h);
 
@@ -529,14 +524,8 @@ fn rasterize_mask_shape(
     let w = ((css_w as f32 * device_scale).ceil() as u16).max(1);
     let h = ((css_h as f32 * device_scale).ceil() as u16).max(1);
 
-    let mut context = vello_cpu::RenderContext::new_with(
-        w,
-        h,
-        vello_cpu::RenderSettings {
-            num_threads: 0,
-            ..Default::default()
-        },
-    );
+    let mut context =
+        vello_cpu::RenderContext::new_with(w, h, vello_render_settings(w, h));
     let mut resources = vello_cpu::Resources::new();
     let mut target = vello_cpu::Pixmap::new(w, h);
 
