@@ -17,6 +17,7 @@ use webrender_api::units::{LayoutPoint, LayoutSize};
 
 use crate::model::document::{SvgTree, ViewBox};
 use crate::model::element::{Container, SvgNode, SvgTag};
+use crate::model::style::FillRule;
 use crate::model::style::paint::{LineCap, LineJoin};
 use crate::render::renderer::transform::compute_transform_matrix;
 use crate::render::traversal::compute_viewbox_transform;
@@ -130,13 +131,19 @@ fn hit_test_node(node: &SvgNode, point: Point2D<f32, ()>) -> Option<usize> {
     // shape is a target inside its fill area (when it has a fill) or inside its
     // stroke area (when it has a nonzero-width stroke). A `<line>` has no fill
     // area, so it is only pressable through its stroke.
+    //
+    // This covers every `Shape` variant, so complex shapes (`polyline`,
+    // `polygon`, `path`) are hit-tested identically. The fill rule matters
+    // there: an `evenodd` path can have holes that `nonzero` fills.
     match &node.tag {
         SvgTag::Shape(shape) => {
             let Some(bez) = shape.to_bez_path() else {
                 return None;
             };
             let point = kurbo::Point::new(local.x as f64, local.y as f64);
-            if node.style.fill.is_some() && bez.contains(point) {
+            if let Some(fill) = &node.style.fill &&
+                fill_contains(&bez, point, fill.fill_rule)
+            {
                 return node.source_node;
             }
             if stroke_area_contains(node, &bez, point) {
@@ -146,6 +153,19 @@ fn hit_test_node(node: &SvgNode, point: Point2D<f32, ()>) -> Option<usize> {
         SvgTag::Text(_) | SvgTag::Image(_) | SvgTag::Container(_) => {},
     }
     None
+}
+
+/// Whether `point` lies inside `bez`'s fill area under `rule`.
+///
+/// kurbo's `contains` uses the non-zero winding rule. `evenodd` differs for
+/// self-intersecting outlines and multi-subpath shapes (e.g. a donut whose hole
+/// is a second subpath), so the winding parity is evaluated explicitly there.
+fn fill_contains(bez: &kurbo::BezPath, point: kurbo::Point, rule: FillRule) -> bool {
+    let winding = bez.winding(point);
+    match rule {
+        FillRule::NonZero => winding != 0,
+        FillRule::EvenOdd => winding % 2 != 0,
+    }
 }
 
 /// Whether `point` lies within the node's stroke area: inside the outline the
@@ -188,7 +208,10 @@ fn stroke_area_contains(node: &SvgNode, bez: &kurbo::BezPath, point: kurbo::Poin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::element::shape::{Circle, Ellipse, Line, Rectangle, Shape};
+    use crate::model::element::shape::{
+        Circle, Ellipse, Line, Path, Polygon, Polyline, Rectangle, Shape,
+    };
+    use crate::model::geometry::{PathCommand, PathData, Point};
     use crate::model::style::paint::{FillParams, StrokeParams};
     use crate::model::style::paint_servers::PaintServer;
     use crate::model::style::{FillRule, NodeStyle};
@@ -202,11 +225,15 @@ mod tests {
     }
 
     fn fill_style() -> NodeStyle {
+        fill_style_with_rule(FillRule::NonZero)
+    }
+
+    fn fill_style_with_rule(rule: FillRule) -> NodeStyle {
         NodeStyle {
             fill: Some(FillParams {
                 paint_server: Some(solid()),
                 opacity: Opacity::ONE,
-                fill_rule: FillRule::NonZero,
+                fill_rule: rule,
             }),
             ..Default::default()
         }
@@ -327,5 +354,107 @@ mod tests {
         style.pointer_events_none = true;
         let n = node(rect(), style);
         assert_eq!(hit(&n, 50.0, 50.0), None);
+    }
+
+    // ---- Complex shapes: polygon / polyline / path ----
+
+    fn triangle() -> Shape {
+        Shape::Polygon(Polygon {
+            points: vec![
+                Point::new(0.0, 0.0),
+                Point::new(100.0, 0.0),
+                Point::new(50.0, 100.0),
+            ],
+            path_length: None,
+        })
+    }
+
+    #[test]
+    fn polygon_is_hit_inside_its_fill_area() {
+        let n = node(triangle(), fill_style());
+        assert_eq!(hit(&n, 50.0, 50.0), HIT, "inside the triangle");
+        assert_eq!(hit(&n, 5.0, 90.0), None, "outside the triangle");
+    }
+
+    #[test]
+    fn polyline_is_hit_through_its_stroke() {
+        let shape = Shape::Polyline(Polyline {
+            points: vec![
+                Point::new(0.0, 50.0),
+                Point::new(50.0, 0.0),
+                Point::new(100.0, 50.0),
+            ],
+            path_length: None,
+        });
+        let n = node(shape, stroke_style(10.0));
+        assert_eq!(hit(&n, 25.0, 25.0), HIT, "on the first segment");
+        assert_eq!(hit(&n, 50.0, 90.0), None, "away from the outline");
+    }
+
+    #[test]
+    fn filled_polyline_uses_its_implicitly_closed_area() {
+        // An open polyline is filled as if closed (SVG), so the interior of the
+        // implied triangle is a hit target.
+        let shape = Shape::Polyline(Polyline {
+            points: vec![
+                Point::new(0.0, 50.0),
+                Point::new(50.0, 0.0),
+                Point::new(100.0, 50.0),
+            ],
+            path_length: None,
+        });
+        let n = node(shape, fill_style());
+        assert_eq!(hit(&n, 50.0, 40.0), HIT, "inside the implied closure");
+    }
+
+    /// A square with a square hole, both contours wound the same direction:
+    /// `nonzero` fills the hole, `evenodd` leaves it empty.
+    fn square_with_hole() -> Shape {
+        let square = |x0: f32, y0: f32, x1: f32, y1: f32| {
+            [
+                PathCommand::MoveTo(Point::new(x0, y0)),
+                PathCommand::LineTo(Point::new(x1, y0)),
+                PathCommand::LineTo(Point::new(x1, y1)),
+                PathCommand::LineTo(Point::new(x0, y1)),
+                PathCommand::Close,
+            ]
+        };
+        let mut commands = square(0.0, 0.0, 100.0, 100.0).to_vec();
+        commands.extend(square(40.0, 40.0, 60.0, 60.0));
+        Shape::Path(Path {
+            path: PathData { commands },
+            path_length: None,
+        })
+    }
+
+    #[test]
+    fn path_hole_depends_on_the_fill_rule() {
+        // Between the outer square and the hole: always painted.
+        for rule in [FillRule::NonZero, FillRule::EvenOdd] {
+            let n = node(square_with_hole(), fill_style_with_rule(rule));
+            assert_eq!(hit(&n, 10.0, 50.0), HIT, "ring area is filled ({rule:?})");
+        }
+
+        // Inside the hole: `evenodd` leaves it empty, `nonzero` fills it.
+        let even_odd = node(square_with_hole(), fill_style_with_rule(FillRule::EvenOdd));
+        assert_eq!(hit(&even_odd, 50.0, 50.0), None, "evenodd hole");
+        let non_zero = node(square_with_hole(), fill_style_with_rule(FillRule::NonZero));
+        assert_eq!(hit(&non_zero, 50.0, 50.0), HIT, "nonzero fills the hole");
+    }
+
+    #[test]
+    fn open_path_is_hit_through_its_stroke() {
+        let shape = Shape::Path(Path {
+            path: PathData {
+                commands: vec![
+                    PathCommand::MoveTo(Point::new(0.0, 50.0)),
+                    PathCommand::LineTo(Point::new(100.0, 50.0)),
+                ],
+            },
+            path_length: None,
+        });
+        let n = node(shape, stroke_style(10.0));
+        assert_eq!(hit(&n, 50.0, 50.0), HIT, "on the open path's stroke");
+        assert_eq!(hit(&n, 50.0, 90.0), None, "away from the stroke");
     }
 }
