@@ -54,6 +54,11 @@ pub(crate) struct LayoutContext<'a> {
     /// SVG build pipeline, not image resolution.
     pub svg_subtree_cache: Arc<RwLock<SvgSubtreeCache>>,
 
+    /// A persistent cache of CPU-rasterized SVG shape pixels (see
+    /// [`crate::raster_cache::RasterCacheImpl`]), so unchanged shapes are not
+    /// re-rasterized on every display-list build.
+    pub raster_cache: Arc<crate::raster_cache::RasterCacheImpl>,
+
     /// The [`PainterId`] that identifies which `RenderingContext` that this layout targets.
     pub painter_id: PainterId,
 

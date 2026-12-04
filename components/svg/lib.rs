@@ -61,10 +61,40 @@ pub struct RasterizedImage {
     /// Device scale factor used to rasterize the image (device pixel ratio).
     /// The on-screen size in layout space is `width / scale × height / scale`.
     pub scale: f32,
-    /// RGBA pixel data.
-    pub data: Vec<u8>,
+    /// RGBA pixel data. Shared with the raster cache, so a cache hit re-uses
+    /// the same allocation instead of copying the pixels.
+    pub data: std::sync::Arc<Vec<u8>>,
     /// Content hash used to key the image cache.
     pub content_hash: u64,
+}
+
+/// A rasterized shape stored in the layout-thread raster cache.
+///
+/// Keyed by the engine's content fingerprint (see
+/// `render::renderer::path::raster_content_key`): essentially the shape's
+/// geometry, paint and style. The key deliberately excludes translation, so
+/// moving a shape without changing its content reuses these pixels (Phase 2).
+pub struct CachedRaster {
+    /// Width of the pixel data, in device pixels.
+    pub width: u32,
+    /// Height of the pixel data, in device pixels.
+    pub height: u32,
+    /// Device scale used to rasterize the pixels.
+    pub scale: f32,
+    /// Content hash of the pixels (image-cache dedupe key).
+    pub content_hash: u64,
+    /// RGBA pixel data, shared with the image-cache upload.
+    pub data: std::sync::Arc<Vec<u8>>,
+}
+
+/// Cache of CPU-rasterized shape pixels, keyed by the engine's content
+/// fingerprint. Implemented by the layout layer with a bounded LRU.
+pub trait RasterCache {
+    /// Look up cached pixels for `key`, if present.
+    fn get(&self, key: u64) -> Option<std::sync::Arc<CachedRaster>>;
+
+    /// Store pixels for `key`.
+    fn put(&self, key: u64, raster: std::sync::Arc<CachedRaster>);
 }
 
 /// A native WebRender gradient, fully resolved to absolute layout coordinates
@@ -94,7 +124,16 @@ pub enum GradientKind {
 pub trait RasterImageUploader {
     /// Upload raw RGBA pixels keyed by `hash`; return the image key, or `None`
     /// if the upload produced no key.
-    fn upload(&self, hash: u64, data: Vec<u8>, width: u32, height: u32) -> Option<ImageKey>;
+    ///
+    /// `data` is shared (`Arc`) so the raster cache and the image cache can
+    /// reference the same allocation.
+    fn upload(
+        &self,
+        hash: u64,
+        data: std::sync::Arc<Vec<u8>>,
+        width: u32,
+        height: u32,
+    ) -> Option<ImageKey>;
 }
 
 /// Inline raster sink: pushes CPU-rasterized images directly into the display
@@ -116,6 +155,9 @@ pub struct RasterSink<'a> {
     pub flags: PrimitiveFlags,
     /// Document origin (`svg_origin`); added to each raster's position.
     pub origin: LayoutPoint,
+    /// Optional raster cache: when present, `rasterize_bez` reuses pixels for
+    /// unchanged shape content instead of re-running vello_cpu.
+    pub raster_cache: Option<&'a dyn RasterCache>,
 }
 
 impl RasterSink<'_> {

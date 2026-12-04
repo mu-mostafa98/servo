@@ -622,6 +622,7 @@ fn parse_offset(val: &str) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::GradientParser;
+    use crate::svg::defines::DefinitionParser;
 
     #[test]
     fn gradient_parser_collects_both_linear_and_radial_tags() {

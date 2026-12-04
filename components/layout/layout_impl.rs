@@ -214,6 +214,11 @@ pub struct LayoutThread {
     /// for incremental SVG build (Level 2; see [`crate::svg::SvgSubtreeCache`]).
     svg_subtree_cache: Arc<RwLock<crate::svg::SvgSubtreeCache>>,
 
+    /// A persistent cache of CPU-rasterized SVG shape pixels, so unchanged
+    /// shapes are not re-rasterized on every display-list build (see
+    /// [`crate::raster_cache::RasterCacheImpl`]).
+    raster_cache: Arc<crate::raster_cache::RasterCacheImpl>,
+
     /// The executors for paint worklets.
     registered_painters: RegisteredPaintersImpl,
 
@@ -876,6 +881,7 @@ impl LayoutThread {
             stylist: Stylist::new(device, QuirksMode::NoQuirks),
             resolved_images_cache: Default::default(),
             svg_subtree_cache: Default::default(),
+            raster_cache: Default::default(),
             debug: opts::get().debug.clone(),
             previously_highlighted_dom_node: Cell::new(None),
             paint_timing_handler: Default::default(),
@@ -1294,6 +1300,7 @@ impl LayoutThread {
             allow_parallel_layout: rayon_pool.is_some(),
             image_resolver: image_resolver.clone(),
             svg_subtree_cache: self.svg_subtree_cache.clone(),
+            raster_cache: self.raster_cache.clone(),
             painter_id: self.webview_id.into(),
             parallelism_job_count_minimum: pref!(layout_parallelism_job_count_minimum) as usize,
             parallelism_job_size_minimum: pref!(layout_parallelism_job_size_minimum) as usize,
@@ -1590,6 +1597,7 @@ impl LayoutThread {
             paint_timing_handler,
             reflow_statistics,
             reflow_request.frame_focused,
+            self.raster_cache.clone(),
         );
 
         stacking_context_tree.paint_info.paint_timing_info = reflow_request.paint_timing_info;

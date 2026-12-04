@@ -70,6 +70,7 @@ use crate::geom::{
     LengthPercentageOrAuto, PhysicalPoint, PhysicalRect, PhysicalSides, PhysicalSize,
 };
 use crate::replaced::NaturalSizes;
+use crate::raster_cache::RasterCacheImpl;
 use crate::style_ext::{BorderStyleColor, ComputedValuesExt};
 
 /// Adapts the layout image cache to [`servo_svg::RasterImageUploader`] so the
@@ -80,7 +81,7 @@ impl servo_svg::RasterImageUploader for ImageCacheUploader {
     fn upload(
         &self,
         hash: u64,
-        data: Vec<u8>,
+        data: std::sync::Arc<Vec<u8>>,
         width: u32,
         height: u32,
     ) -> Option<webrender_api::ImageKey> {
@@ -144,6 +145,10 @@ pub(crate) struct DisplayListBuilder<'a> {
 
     /// An [`ImageResolver`] to use during display list construction.
     image_resolver: Arc<ImageResolver>,
+
+    /// Cache of CPU-rasterized SVG shape pixels, so unchanged shapes are not
+    /// re-rasterized on every display-list build.
+    raster_cache: Arc<RasterCacheImpl>,
 
     /// The device pixel ratio used for this `Document`'s display list.
     device_pixel_ratio: Scale<f32, StyloCSSPixel, StyloDevicePixel>,
@@ -215,6 +220,7 @@ impl DisplayListBuilder<'_> {
         paint_timing_handler: &mut PaintTimingHandler,
         reflow_statistics: &mut ReflowStatistics,
         frame_focused: bool,
+        raster_cache: Arc<RasterCacheImpl>,
     ) -> BuiltDisplayList {
         // Build the rest of the display list which inclues all of the WebRender primitives.
         let paint_info = &mut stacking_context_tree.paint_info;
@@ -253,6 +259,7 @@ impl DisplayListBuilder<'_> {
             paint_body_background: true,
             clip_map: Default::default(),
             image_resolver,
+            raster_cache,
             device_pixel_ratio,
             paint_timing_handler,
             reflow_statistics,
@@ -961,6 +968,9 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
         // SVG element's spatial/clip ids, the fragment clip rect, and the
         // style's primitive flags (mirroring `common_properties`).
         let uploader = ImageCacheUploader(self.image_resolver.image_cache.clone());
+        // Clone the handle so the sink's borrow does not conflict with the
+        // mutable borrow of `self.wr()` below.
+        let raster_cache = self.raster_cache.clone();
         let sink = servo_svg::RasterSink {
             uploader: &uploader,
             spatial_id,
@@ -968,6 +978,7 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
             clip_rect: clip,
             flags: style.get_webrender_primitive_flags(),
             origin,
+            raster_cache: Some(&*raster_cache as &dyn servo_svg::RasterCache),
         };
         render_svg_tree(
             svg_tree,

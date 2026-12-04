@@ -266,8 +266,14 @@ pub(crate) fn build_svg_tree<'dom>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ::style::properties::style_structs::Font;
     use servo_svg::element::{Container, SvgTag};
     use servo_svg::style::NodeStyle;
+
+    /// An initial `ComputedValues`, used as a concrete style in cache tests.
+    fn initial_style() -> ServoArc<ComputedValues> {
+        ComputedValues::initial_values_with_font_override(Font::initial_values())
+    }
 
     /// A minimal cacheable subtree: a `<g>` with no id, style, transform,
     /// viewport, or children.
@@ -340,7 +346,7 @@ mod tests {
                 100.0,
                 100.0,
                 None,
-                Some(&ServoArc::new(1u32)),
+                Some(&initial_style()),
                 None,
             ),
             Err(CacheMiss::ComputedStyle)

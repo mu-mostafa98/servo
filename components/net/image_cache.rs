@@ -964,7 +964,13 @@ impl ImageCache for ImageCacheImpl {
             .generate_image_key_blocking(store.webview_id)
     }
 
-    fn upload_raw_pixels(&self, hash: u64, data: Vec<u8>, width: u32, height: u32) {
+    fn upload_raw_pixels(
+        &self,
+        hash: u64,
+        data: Arc<Vec<u8>>,
+        width: u32,
+        height: u32,
+    ) {
         let mut store = self.store.lock();
         if store.raw_pixel_keys.contains_key(&hash) {
             return;
@@ -981,7 +987,7 @@ impl ImageCache for ImageCacheImpl {
             metadata: ImageMetadata { width, height },
             format: PixelFormat::RGBA8,
             frames: vec![frame],
-            bytes: Arc::new(data),
+            bytes: data,
             id: None,
             cors_status: CorsStatus::Unsafe,
             is_opaque: false,
