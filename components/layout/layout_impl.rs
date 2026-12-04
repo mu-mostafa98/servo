@@ -849,6 +849,20 @@ impl LayoutThread {
             PointerCapabilities::default(),
         );
 
+        // Raster cache with an async completion notifier: when a background
+        // rasterization stores pixels, ask the script thread for a new
+        // rendering update so the next display-list build shows the shape.
+        let raster_cache = crate::raster_cache::RasterCacheImpl::with_notifier({
+            // Same pattern as the web-font callback below: hold the sender in a
+            // `Mutex` so the closure is `Send + Sync` for background workers.
+            let script_chan = Mutex::new(config.script_chan.clone());
+            let pipeline_id = config.id;
+            Arc::new(move || {
+                let sender = script_chan.lock();
+                let _ = sender.send(ScriptThreadMessage::RequestReflow(pipeline_id));
+            })
+        });
+
         let locked_script_channel = Mutex::new(config.script_chan.clone());
         let pipeline_id = config.id;
         let web_font_finished_loading_callback = move |event| {
@@ -881,7 +895,7 @@ impl LayoutThread {
             stylist: Stylist::new(device, QuirksMode::NoQuirks),
             resolved_images_cache: Default::default(),
             svg_subtree_cache: Default::default(),
-            raster_cache: Default::default(),
+            raster_cache: raster_cache.into(),
             debug: opts::get().debug.clone(),
             previously_highlighted_dom_node: Cell::new(None),
             paint_timing_handler: Default::default(),
@@ -1598,6 +1612,9 @@ impl LayoutThread {
             reflow_statistics,
             reflow_request.frame_focused,
             self.raster_cache.clone(),
+            // The first paint must be complete (single-frame embedders capture
+            // it); afterwards async rasterization keeps interactions unblocked.
+            self.have_ever_generated_display_list.get(),
         );
 
         stacking_context_tree.paint_info.paint_timing_info = reflow_request.paint_timing_info;

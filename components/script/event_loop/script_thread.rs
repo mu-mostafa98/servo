@@ -1766,6 +1766,21 @@ impl ScriptThread {
                 self.handle_get_origin_details(pipeline_id, result_sender);
             },
             ScriptThreadMessage::GetTitle(pipeline_id) => self.handle_get_title_msg(pipeline_id),
+            ScriptThreadMessage::RequestReflow(_pipeline_id) => {
+                // A background rasterization finished. Layout would otherwise
+                // skip the rendering update as "nothing changed", so dirty the
+                // documents (forcing a restyle/reflow that rebuilds the display
+                // list and picks up the new raster). Coalesce: while an update
+                // is already scheduled, later completions only mark the update
+                // as needed.
+                if self.scheduled_update_the_rendering.borrow().is_none() {
+                    for (_, document) in self.documents.borrow().iter() {
+                        document.dirty_all_nodes(cx.no_gc());
+                    }
+                    self.schedule_update_the_rendering_timer_if_necessary(Duration::ZERO);
+                }
+                self.set_needs_rendering_update();
+            },
             ScriptThreadMessage::SetDocumentActivity(pipeline_id, activity) => {
                 self.handle_set_document_activity_msg(cx, pipeline_id, activity)
             },

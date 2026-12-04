@@ -95,6 +95,27 @@ pub trait RasterCache {
 
     /// Store pixels for `key`.
     fn put(&self, key: u64, raster: std::sync::Arc<CachedRaster>);
+
+    /// Try to rasterize `job` asynchronously (Phase 3).
+    ///
+    /// Returns `true` when the job was accepted, or was already in flight — the
+    /// caller should skip drawing the shape in the current frame; the result is
+    /// stored in the cache and a rendering update is requested when it is
+    /// ready. Returns `false` when asynchronous rendering is unavailable and
+    /// the caller should rasterize inline.
+    fn submit(&self, job: RasterizationJob) -> bool {
+        let _ = job;
+        false
+    }
+}
+
+/// A rasterization job that can run on a worker thread and store its result in
+/// the [`RasterCache`].
+pub struct RasterizationJob {
+    /// Cache key the produced pixels are stored under.
+    pub key: u64,
+    /// Renders the pixels off-thread. Returns `None` when nothing was produced.
+    pub run: Box<dyn FnOnce() -> Option<std::sync::Arc<CachedRaster>> + Send + 'static>,
 }
 
 /// A native WebRender gradient, fully resolved to absolute layout coordinates
@@ -158,6 +179,10 @@ pub struct RasterSink<'a> {
     /// Optional raster cache: when present, `rasterize_bez` reuses pixels for
     /// unchanged shape content instead of re-running vello_cpu.
     pub raster_cache: Option<&'a dyn RasterCache>,
+    /// Whether cache misses may be rasterized asynchronously (Phase 3): the
+    /// shape is skipped for this frame and appears after the cache is filled
+    /// and a rendering update is requested.
+    pub allow_async: bool,
 }
 
 impl RasterSink<'_> {

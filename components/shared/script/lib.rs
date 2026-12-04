@@ -185,6 +185,9 @@ pub enum ScriptThreadMessage {
     RefreshCursor(PipelineId),
     /// Requests that the script thread immediately send the constellation the title of a pipeline.
     GetTitle(PipelineId),
+    /// The layout thread finished a background rasterization and asks for a
+    /// new rendering update so the result is displayed.
+    RequestReflow(PipelineId),
     /// Retrieve the origin of a document for a pipeline, in case a child needs to retrieve the
     /// origin of a parent in a different script thread.
     GetDocumentOrigin(PipelineId, GenericSender<Option<OriginSnapshot>>),

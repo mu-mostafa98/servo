@@ -21,7 +21,7 @@ use crate::render::geometry::{ComplexClip, path_data_to_bez};
 use crate::render::renderer::{
     Render, RenderContext, color_interpolation, fill_rule, non_scaling_stroke, transform,
 };
-use crate::{CachedRaster, RasterSink, RasterizedImage};
+use crate::{CachedRaster, RasterSink, RasterizationJob, RasterizedImage};
 
 /// Maximum pixmap size (in device pixels) for a cacheable uncropped raster.
 ///
@@ -253,6 +253,110 @@ pub(crate) fn rasterize_bez(
         return;
     }
 
+    // Phase 3: offload rasterization when the cache supports it. This frame
+    // skips the shape; the worker stores the pixels and asks for a new
+    // rendering update, whose rebuild of the display list hits the cache.
+    if sink.allow_async && let (Some(cache), Some(key)) = (sink.raster_cache, cache_key) {
+        let owned_defs = OwnedDefs::from_defs(defs);
+        let job_fill = fill.cloned();
+        let job_stroke = stroke.cloned();
+        let job_bez = bez.clone();
+        let job_bez_scaled = bez_scaled.clone();
+        let job_geometry = geometry.clone();
+        let job_origin = *svg_origin;
+        let job_clip_rect = clip_rect;
+        let job = RasterizationJob {
+            key,
+            run: Box::new(move || {
+                let defs = owned_defs.defs();
+                let raster = render_raster_with_geometry(
+                    &job_bez,
+                    job_bez_scaled,
+                    job_geometry,
+                    job_fill.as_ref(),
+                    job_stroke.as_ref(),
+                    node_opacity,
+                    &job_origin,
+                    viewbox_scale,
+                    scale,
+                    job_clip_rect,
+                    &[],
+                    None,
+                    path_length,
+                    defs,
+                    shape_ci,
+                )?;
+                Some(std::sync::Arc::new(CachedRaster {
+                    width: raster.width,
+                    height: raster.height,
+                    scale: raster.scale,
+                    content_hash: raster.content_hash,
+                    data: raster.data,
+                }))
+            }),
+        };
+        if cache.submit(job) {
+            return;
+        }
+    }
+
+    let Some(raster) = render_raster_with_geometry(
+        bez,
+        bez_scaled,
+        geometry,
+        fill,
+        stroke,
+        node_opacity,
+        svg_origin,
+        viewbox_scale,
+        scale,
+        clip_rect,
+        complex_clips,
+        alpha_mask,
+        path_length,
+        defs,
+        shape_ci,
+    ) else {
+        return;
+    };
+    if let (Some(cache), Some(key)) = (sink.raster_cache, cache_key) {
+        cache.put(
+            key,
+            std::sync::Arc::new(CachedRaster {
+                width: raster.width,
+                height: raster.height,
+                scale: raster.scale,
+                content_hash: raster.content_hash,
+                data: std::sync::Arc::clone(&raster.data),
+            }),
+        );
+    }
+    sink.emit(wr, raster);
+}
+
+/// Rasterize a shape into pixels, without touching the display list.
+///
+/// This is the pure core shared by the synchronous path and asynchronous
+/// workers (Phase 3): it resolves paints, rasterizes with vello_cpu, crops and
+/// masks, and returns the finished image.
+#[allow(clippy::too_many_arguments)]
+fn render_raster_with_geometry(
+    bez: &BezPath,
+    bez_scaled: BezPath,
+    geometry: RasterGeometry,
+    fill: Option<&FillParams>,
+    stroke: Option<&StrokeParams>,
+    node_opacity: f32,
+    svg_origin: &LayoutPoint,
+    viewbox_scale: (f32, f32),
+    scale: f32,
+    clip_rect: Option<LayoutRect>,
+    complex_clips: &[ComplexClip],
+    alpha_mask: Option<&crate::render::effects::mask::MaskRaster>,
+    path_length: Option<f32>,
+    defs: Defs<'_>,
+    shape_ci: ColorInterpolation,
+) -> Option<RasterizedImage> {
     let RasterGeometry {
         origin_x,
         origin_y,
@@ -408,7 +512,7 @@ pub(crate) fn rasterize_bez(
         let cx1 = (raster_x + css_w).min(clip.max.x);
         let cy1 = (raster_y + css_h).min(clip.max.y);
         if cx0 >= cx1 || cy0 >= cy1 {
-            return; // fully outside the clip — nothing to draw
+            return None; // fully outside the clip — nothing to draw
         }
         let px0 = ((cx0 - raster_x) * scale).floor() as u32;
         let py0 = ((cy0 - raster_y) * scale).floor() as u32;
@@ -471,34 +575,15 @@ pub(crate) fn rasterize_bez(
     rgba.hash(&mut hasher);
     let hash = hasher.finish();
 
-    // Store the pixels for reuse (Phase 1 raster cache), sharing the same
-    // allocation with the image-cache upload below.
-    let data = std::sync::Arc::new(rgba);
-    if let (Some(cache), Some(key)) = (sink.raster_cache, cache_key) {
-        cache.put(
-            key,
-            std::sync::Arc::new(CachedRaster {
-                width: raster_w,
-                height: raster_h,
-                scale,
-                content_hash: hash,
-                data: std::sync::Arc::clone(&data),
-            }),
-        );
-    }
-
-    sink.emit(
-        wr,
-        RasterizedImage {
-            x: raster_x,
-            y: raster_y,
-            width: raster_w,
-            height: raster_h,
-            scale,
-            data,
-            content_hash: hash,
-        },
-    );
+    Some(RasterizedImage {
+        x: raster_x,
+        y: raster_y,
+        width: raster_w,
+        height: raster_h,
+        scale,
+        data: std::sync::Arc::new(rgba),
+        content_hash: hash,
+    })
 }
 
 /// Set the resolved paint on the render context.
@@ -997,8 +1082,49 @@ fn flatten_subpaths(path: &BezPath) -> Vec<Vec<KurboPoint>> {
 // ======================= Tests =======================
 
 
+
+/// Owned clone of the definition maps, used to move rasterization inputs to a
+/// worker thread (`Defs` itself only holds references into the SVG tree).
+struct OwnedDefs {
+    gradients: std::collections::HashMap<String, std::sync::Arc<GradientDef>>,
+    clip_paths:
+        std::collections::HashMap<String, std::sync::Arc<crate::model::document::ClipPathDef>>,
+    patterns:
+        std::collections::HashMap<String, std::sync::Arc<crate::model::document::PatternDef>>,
+    masks: std::collections::HashMap<String, std::sync::Arc<crate::model::document::MaskDef>>,
+    filters:
+        std::collections::HashMap<String, std::sync::Arc<crate::model::document::FilterDef>>,
+    markers:
+        std::collections::HashMap<String, std::sync::Arc<crate::model::document::MarkerDef>>,
+}
+
+impl OwnedDefs {
+    fn from_defs(defs: Defs<'_>) -> Self {
+        Self {
+            gradients: defs.gradients.clone(),
+            clip_paths: defs.clip_paths.clone(),
+            patterns: defs.patterns.clone(),
+            masks: defs.masks.clone(),
+            filters: defs.filters.clone(),
+            markers: defs.markers.clone(),
+        }
+    }
+
+    fn defs(&self) -> Defs<'_> {
+        Defs {
+            gradients: &self.gradients,
+            clip_paths: &self.clip_paths,
+            patterns: &self.patterns,
+            masks: &self.masks,
+            filters: &self.filters,
+            markers: &self.markers,
+        }
+    }
+}
+
 /// Raster placement/size for a shape, shared by rasterization and the cache-hit
 /// path (which must not rasterize but still needs the pixmap's position).
+#[derive(Clone)]
 struct RasterGeometry {
     origin_x: f64,
     origin_y: f64,

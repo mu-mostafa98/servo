@@ -150,6 +150,12 @@ pub(crate) struct DisplayListBuilder<'a> {
     /// re-rasterized on every display-list build.
     raster_cache: Arc<RasterCacheImpl>,
 
+    /// Whether raster cache misses may be rasterized asynchronously for this
+    /// build (phase 3). Disabled for the very first display list so the initial
+    /// paint is complete; enabled afterwards so interactions never block on
+    /// vello_cpu.
+    allow_async_raster: bool,
+
     /// The device pixel ratio used for this `Document`'s display list.
     device_pixel_ratio: Scale<f32, StyloCSSPixel, StyloDevicePixel>,
 
@@ -221,6 +227,7 @@ impl DisplayListBuilder<'_> {
         reflow_statistics: &mut ReflowStatistics,
         frame_focused: bool,
         raster_cache: Arc<RasterCacheImpl>,
+        allow_async_raster: bool,
     ) -> BuiltDisplayList {
         // Build the rest of the display list which inclues all of the WebRender primitives.
         let paint_info = &mut stacking_context_tree.paint_info;
@@ -260,6 +267,7 @@ impl DisplayListBuilder<'_> {
             clip_map: Default::default(),
             image_resolver,
             raster_cache,
+            allow_async_raster,
             device_pixel_ratio,
             paint_timing_handler,
             reflow_statistics,
@@ -979,6 +987,8 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
             flags: style.get_webrender_primitive_flags(),
             origin,
             raster_cache: Some(&*raster_cache as &dyn servo_svg::RasterCache),
+            allow_async: self.allow_async_raster &&
+                pref!(layout_servo_svg_async_raster_enabled),
         };
         render_svg_tree(
             svg_tree,

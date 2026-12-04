@@ -18,10 +18,10 @@
 //! pixel allocations are shared (`Arc`) with the image cache's upload, so an
 //! entry costs memory only once.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use servo_svg::{CachedRaster, RasterCache};
+use servo_svg::{CachedRaster, RasterCache, RasterizationJob};
 
 /// Byte budget for cached raster pixels. Matches the image cache's raw-pixel
 /// budget, so both together stay within a predictable bound.
@@ -36,51 +36,69 @@ struct CacheState {
     bytes: usize,
 }
 
+/// Called after a background rasterization stores its result, so the embedder
+/// can request a new rendering update (Phase 3).
+pub(crate) type Notifier = Arc<dyn Fn() + Send + Sync>;
+
+struct Inner {
+    state: Mutex<CacheState>,
+    /// Byte budget for cached pixels.
+    bytes_limit: usize,
+    /// Keys currently being rasterized on a worker thread.
+    pending: Mutex<HashSet<u64>>,
+    /// Invoked after a worker stores a raster.
+    notifier: Mutex<Option<Notifier>>,
+}
+
 /// The layout-thread raster cache, shared across reflows through the
 /// [`crate::context::LayoutContext`] (like the SVG subtree cache).
+#[derive(Clone)]
 pub(crate) struct RasterCacheImpl {
-    state: Mutex<CacheState>,
-    /// Byte budget; injectable so tests can exercise eviction cheaply.
-    bytes_limit: usize,
+    inner: Arc<Inner>,
 }
 
 impl Default for RasterCacheImpl {
     fn default() -> Self {
-        Self {
-            state: Mutex::default(),
-            bytes_limit: RASTER_CACHE_BYTES_LIMIT,
-        }
+        Self::new()
     }
 }
 
 impl RasterCacheImpl {
     pub(crate) fn new() -> Self {
-        Self::default()
+        Self {
+            inner: Arc::new(Inner {
+                state: Mutex::default(),
+                bytes_limit: RASTER_CACHE_BYTES_LIMIT,
+                pending: Mutex::default(),
+                notifier: Mutex::default(),
+            }),
+        }
+    }
+
+    /// Create a cache that notifies `notifier` after a background rasterization
+    /// completes, so the embedder can schedule a rendering update.
+    pub(crate) fn with_notifier(notifier: Notifier) -> Self {
+        let cache = Self::new();
+        if let Ok(mut slot) = cache.inner.notifier.lock() {
+            *slot = Some(notifier);
+        }
+        cache
     }
 
     #[cfg(test)]
     fn with_limit(bytes_limit: usize) -> Self {
         Self {
-            state: Mutex::default(),
-            bytes_limit,
+            inner: Arc::new(Inner {
+                state: Mutex::default(),
+                bytes_limit,
+                pending: Mutex::default(),
+                notifier: Mutex::default(),
+            }),
         }
     }
-}
 
-impl RasterCache for RasterCacheImpl {
-    fn get(&self, key: u64) -> Option<Arc<CachedRaster>> {
-        let mut state = self.state.lock().ok()?;
-        let raster = state.entries.get(&key).cloned()?;
-        // Touch for LRU.
-        if let Some(position) = state.order.iter().position(|entry| *entry == key) {
-            state.order.remove(position);
-        }
-        state.order.push_back(key);
-        Some(raster)
-    }
-
-    fn put(&self, key: u64, raster: Arc<CachedRaster>) {
-        let Ok(mut state) = self.state.lock() else {
+    fn store(inner: &Inner, key: u64, raster: Arc<CachedRaster>) {
+        let Ok(mut state) = inner.state.lock() else {
             return;
         };
         if let Some(previous) = state.entries.remove(&key) {
@@ -93,7 +111,7 @@ impl RasterCache for RasterCacheImpl {
         state.entries.insert(key, raster);
         state.order.push_back(key);
 
-        while state.bytes > self.bytes_limit && state.order.len() > 1 {
+        while state.bytes > inner.bytes_limit && state.order.len() > 1 {
             let Some(oldest) = state.order.pop_front() else {
                 break;
             };
@@ -101,6 +119,66 @@ impl RasterCache for RasterCacheImpl {
                 state.bytes = state.bytes.saturating_sub(entry.data.len());
             }
         }
+    }
+}
+
+impl RasterCache for RasterCacheImpl {
+    fn get(&self, key: u64) -> Option<Arc<CachedRaster>> {
+        let mut state = self.inner.state.lock().ok()?;
+        let raster = state.entries.get(&key).cloned()?;
+        // Touch for LRU.
+        if let Some(position) = state.order.iter().position(|entry| *entry == key) {
+            state.order.remove(position);
+        }
+        state.order.push_back(key);
+        Some(raster)
+    }
+
+    fn put(&self, key: u64, raster: Arc<CachedRaster>) {
+        Self::store(&self.inner, key, raster);
+    }
+
+    fn submit(&self, job: RasterizationJob) -> bool {
+        let key = job.key;
+        {
+            let Ok(mut pending) = self.inner.pending.lock() else {
+                return false;
+            };
+            if !pending.insert(key) {
+                // Already in flight: skip the shape this frame too.
+                return true;
+            }
+        }
+
+        let inner = Arc::clone(&self.inner);
+        let spawned = std::thread::Builder::new()
+            .name("svg-raster".into())
+            .spawn(move || {
+                let result = (job.run)();
+                if let Ok(mut pending) = inner.pending.lock() {
+                    pending.remove(&key);
+                }
+                let Some(raster) = result else {
+                    return;
+                };
+                RasterCacheImpl::store(&inner, key, raster);
+                let notifier = inner
+                    .notifier
+                    .lock()
+                    .ok()
+                    .and_then(|notifier| notifier.clone());
+                if let Some(notify) = notifier {
+                    notify();
+                }
+            });
+
+        if spawned.is_err() {
+            if let Ok(mut pending) = self.inner.pending.lock() {
+                pending.remove(&key);
+            }
+            return false;
+        }
+        true
     }
 }
 
@@ -132,7 +210,7 @@ mod tests {
         let cache = RasterCacheImpl::with_limit(1000);
         cache.put(1, raster(10));
         cache.put(1, raster(6));
-        let state = cache.state.lock().unwrap();
+        let state = cache.inner.state.lock().unwrap();
         assert_eq!(state.entries.len(), 1);
         assert_eq!(state.bytes, 6);
     }
@@ -157,5 +235,46 @@ mod tests {
         assert!(cache.get(1).is_some(), "recently used entry survives");
         assert!(cache.get(2).is_none(), "untouched entry evicted");
         assert!(cache.get(3).is_some());
+    }
+
+    #[test]
+    fn submit_runs_job_off_thread_and_notifies() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::mpsc;
+
+        let cache = RasterCacheImpl::with_limit(1000);
+        let notified = Arc::new(AtomicBool::new(false));
+        *cache.inner.notifier.lock().unwrap() = Some({
+            let flag = Arc::clone(&notified);
+            Arc::new(move || {
+                flag.store(true, Ordering::SeqCst);
+            })
+        });
+
+        let (tx, rx) = mpsc::channel::<()>();
+        let key = 42u64;
+        assert!(cache.submit(RasterizationJob {
+            key,
+            run: Box::new(move || {
+                rx.recv().ok()?;
+                Some(raster(8))
+            }),
+        }));
+        // A duplicate submit while the key is in flight is accepted (the shape
+        // is skipped again) but must not run a second job.
+        assert!(cache.submit(RasterizationJob {
+            key,
+            run: Box::new(|| panic!("job must not run while pending")),
+        }));
+
+        tx.send(()).unwrap();
+        for _ in 0..200 {
+            if cache.get(key).is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(cache.get(key).is_some(), "worker stored the raster");
+        assert!(notified.load(Ordering::SeqCst), "notifier called");
     }
 }
