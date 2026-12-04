@@ -167,36 +167,3 @@ pub(crate) fn fill_rule(ctx: &RenderContext) -> FillRule {
         .map(|f| f.fill_rule)
         .unwrap_or(FillRule::NonZero)
 }
-
-// ======================= vello_cpu rendering settings =======================
-
-/// Minimum pixmap area, in device pixels, before CPU rasterization is spread
-/// across worker threads.
-///
-/// `vello_cpu` builds a worker thread pool inside every `RenderContext`, and a
-/// context is created per rasterized shape/group/mask. Spawning threads for
-/// small rasters costs more than it saves, so only large pixmaps use a pool.
-const PARALLEL_RASTER_MIN_AREA: u32 = 128 * 128;
-
-/// Worker threads used for large CPU rasters. The calling thread also takes
-/// part in rasterization, so this is the number of additional threads.
-const PARALLEL_RASTER_THREADS: u16 = 4;
-
-/// Render settings for a CPU-rasterized `width` × `height` device-pixel pixmap.
-///
-/// Small rasters stay single-threaded (`num_threads: 0`) to avoid the cost of
-/// creating a per-context thread pool; large rasters are split across
-/// `PARALLEL_RASTER_THREADS` workers so a big path finishes sooner.
-///
-/// Note that rasterization is still synchronous: the calling (layout) thread
-/// blocks until the workers finish. This only shortens the blocking, it does
-/// not remove it.
-pub(crate) fn vello_render_settings(width: u16, height: u16) -> vello_cpu::RenderSettings {
-    let mut settings = vello_cpu::RenderSettings::default();
-    settings.num_threads = if u32::from(width) * u32::from(height) >= PARALLEL_RASTER_MIN_AREA {
-        PARALLEL_RASTER_THREADS
-    } else {
-        0
-    };
-    settings
-}
