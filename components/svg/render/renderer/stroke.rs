@@ -24,7 +24,9 @@ use webrender_api::{
 
 use crate::model::document::{GradientDef, GradientUnits};
 use crate::model::style::paint_servers::PaintServer;
-use crate::model::style::{Display, FillRule, LineCap, LineJoin, NodeStyle, StrokeParams, Visibility};
+use crate::model::style::{
+    Display, FillRule, LineCap, LineJoin, NodeStyle, PointerEvents, StrokeParams, Visibility,
+};
 use crate::model::units::Length;
 use crate::render::renderer::{
     RenderContext, ZERO_LENGTH_EPSILON, clip_chain_option, crisp_edges, effective_stroke_width,
@@ -835,7 +837,7 @@ pub(crate) fn stroke_polyline(pts: &[LyonPoint], ctx: &mut RenderContext) {
         filter: None,
         opacity: ctx.style.opacity,
         markers: None,
-        pointer_events_none: false,
+        pointer_events: PointerEvents::VisiblePainted,
         stroke: Some(StrokeParams {
             paint_server: stroke.paint_server.clone(),
             opacity: stroke.opacity,

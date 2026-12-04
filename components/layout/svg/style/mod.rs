@@ -226,10 +226,49 @@ impl FromComputedValues for NodeStyle {
             filter: None,
             opacity: Opacity::new(values.get_effects().opacity),
             markers: None,
-            pointer_events_none: values.get_inherited_ui().pointer_events ==
-                style::computed_values::pointer_events::T::None,
+            pointer_events: match values.get_inherited_ui().pointer_events {
+                style::computed_values::pointer_events::T::None => PointerEvents::None,
+                _ => PointerEvents::VisiblePainted,
+            },
         })
     }
+}
+
+/// Apply the raw `pointer-events` presentation attribute / inline style.
+///
+/// Stylo only understands `auto` and `none`; the remaining SVG keywords
+/// (`visibleFill`, `visibleStroke`, `fill`, `stroke`, `painted`, `all`,
+/// `bounding-box`) are read here so the hit tester can honor them. Values
+/// coming from stylesheets are not supported until Stylo parses them.
+fn apply_pointer_events_attr(element: &ServoLayoutElement, style: &mut NodeStyle) {
+    let style_attr = get_attr(element, "style");
+    let Some(value) = get_attr(element, "pointer-events").or_else(|| {
+        style_attr
+            .as_ref()
+            .and_then(|s| parse_inline_style_prop(s, "pointer-events"))
+    }) else {
+        return;
+    };
+    if let Some(pointer_events) = parse_pointer_events_value(value.trim()) {
+        style.pointer_events = pointer_events;
+    }
+}
+
+/// Parse a `pointer-events` keyword (ASCII case-insensitive, per CSS).
+fn parse_pointer_events_value(value: &str) -> Option<PointerEvents> {
+    Some(match value.to_ascii_lowercase().as_str() {
+        "none" => PointerEvents::None,
+        "auto" | "visiblepainted" => PointerEvents::VisiblePainted,
+        "visiblefill" => PointerEvents::VisibleFill,
+        "visiblestroke" => PointerEvents::VisibleStroke,
+        "visible" => PointerEvents::Visible,
+        "painted" => PointerEvents::Painted,
+        "fill" => PointerEvents::Fill,
+        "stroke" => PointerEvents::Stroke,
+        "all" => PointerEvents::All,
+        "bounding-box" => PointerEvents::BoundingBox,
+        _ => return None,
+    })
 }
 
 // ======================= Render Hints from DOM =======================
@@ -335,6 +374,7 @@ pub(crate) fn build_style(
     let transforms: Vec<TransformOp> = [css_transform, attr_ops].concat();
     apply_css_class_rules(&element, css_rules, &mut style, &current_color);
     apply_presentation_attrs(&element, &mut style, &current_color, stylo_resolved);
+    apply_pointer_events_attr(&element, &mut style);
     if stylo_resolved {
         correct_invalid_stroke_width(&element, &mut style);
     }

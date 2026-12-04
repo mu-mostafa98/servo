@@ -31,7 +31,7 @@ use crate::render::renderer::clip_chain_option;
 /// Shapes go through their native [`ClipGeometry`] path; a text run contributes
 /// the fill outline of its shaped glyphs; an image contributes its viewport
 /// rectangle.
-fn leaf_clip_geometry(
+pub(crate) fn leaf_clip_geometry(
     leaf: EffectLeaf<'_>,
     space: ClipSpace,
     clip_rule: FillRule,

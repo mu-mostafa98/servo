@@ -188,9 +188,78 @@ pub struct NodeStyle {
     pub opacity: Opacity,
     /// Marker references (start/mid/end).
     pub markers: Option<MarkerRefs>,
-    /// Whether the element has `pointer-events: none`, which makes it (but not
-    /// its descendants) transparent to pointer events.
-    pub pointer_events_none: bool,
+    /// The `pointer-events` value used for SVG hit testing. See
+    /// [`PointerEvents`].
+    pub pointer_events: PointerEvents,
+}
+
+/// The `pointer-events` value used for SVG hit testing.
+///
+/// Servo's Stylo only parses `auto`/`none`, so the remaining keywords are read
+/// from the `pointer-events` presentation attribute or inline style by the
+/// layout bridge and stored here. `auto` behaves like `visiblePainted` for SVG.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, MallocSizeOf)]
+pub enum PointerEvents {
+    None,
+    VisiblePainted,
+    VisibleFill,
+    VisibleStroke,
+    Visible,
+    Painted,
+    Fill,
+    Stroke,
+    All,
+    BoundingBox,
+}
+
+impl Default for PointerEvents {
+    fn default() -> Self {
+        PointerEvents::VisiblePainted
+    }
+}
+
+impl PointerEvents {
+    /// The `visible*` keywords require `visibility: visible`; the others ignore
+    /// visibility entirely.
+    pub fn requires_visibility(self) -> bool {
+        matches!(
+            self,
+            PointerEvents::VisiblePainted |
+                PointerEvents::VisibleFill |
+                PointerEvents::VisibleStroke |
+                PointerEvents::Visible
+        )
+    }
+
+    /// Whether the fill area may be a target.
+    pub fn allows_fill(self) -> bool {
+        matches!(
+            self,
+            PointerEvents::VisiblePainted |
+                PointerEvents::VisibleFill |
+                PointerEvents::Painted |
+                PointerEvents::Fill
+        )
+    }
+
+    /// Whether the stroke area may be a target.
+    pub fn allows_stroke(self) -> bool {
+        matches!(
+            self,
+            PointerEvents::VisiblePainted |
+                PointerEvents::VisibleStroke |
+                PointerEvents::Painted |
+                PointerEvents::Stroke
+        )
+    }
+
+    /// Whether the whole bounding box is the target.
+    pub fn forces_bounding_box(self) -> bool {
+        matches!(
+            self,
+            PointerEvents::Visible | PointerEvents::All | PointerEvents::BoundingBox
+        )
+    }
 }
 
 impl Default for NodeStyle {
@@ -208,7 +277,7 @@ impl Default for NodeStyle {
             filter: None,
             opacity: Opacity::ONE,
             markers: None,
-            pointer_events_none: false,
+            pointer_events: PointerEvents::VisiblePainted,
         }
     }
 }

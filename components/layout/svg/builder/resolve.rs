@@ -180,6 +180,10 @@ fn resolve_use_children<'dom>(
     vh: f32,
 ) -> (Vec<Arc<SvgNode>>, CrossRef) {
     let element = node.as_element().unwrap();
+    // Instances rendered by this `<use>` are retargeted to it, so pointer
+    // events inside the instance target the authored `<use>` element (not the
+    // referenced element inside `<defs>`), matching browsers.
+    let use_source = node.opaque().0;
 
     // Extract href reference.
     let ref_id = element
@@ -327,7 +331,7 @@ fn resolve_use_children<'dom>(
                         .or(sym_height)
                         .or_else(|| sym_view_box.map(|vb| vb.height.get()))
                         .unwrap_or(vh);
-                    let wrapper = SvgNode {
+                    let mut wrapper = SvgNode {
                         id: target_node.id,
                         tag: SvgTag::Container(Container::Group),
                         style: target_node.style,
@@ -344,8 +348,9 @@ fn resolve_use_children<'dom>(
                             },
                         }),
                         children: target_node.children,
-                        source_node: target_node.source_node,
+                        source_node: Some(use_source),
                     };
+                    retarget_shadow_sources_children(&mut wrapper.children, use_source);
                     return vec![Arc::new(wrapper)];
                 }
 
@@ -355,12 +360,14 @@ fn resolve_use_children<'dom>(
                 for child in &mut children {
                     if let Some(child) = Arc::get_mut(child) {
                         apply_offset(child);
+                        retarget_shadow_sources(child, use_source);
                     }
                 }
                 return children;
             }
 
             let mut cloned = target_node;
+            retarget_shadow_sources(&mut cloned, use_source);
             // §5.6.2: for a referenced nested `<svg>`, the `<use>` element's
             // `width`/`height` override the `<svg>` element's.
             if is_svg {
@@ -381,4 +388,23 @@ fn resolve_use_children<'dom>(
     state.use_depth -= 1;
     state.resolving.remove(&ref_id);
     (result, cross_ref)
+}
+
+/// Retarget every node in a `<use>` shadow tree to the `<use>` element.
+///
+/// Pointer events inside a `<use>` instance target the `<use>` element itself
+/// (the element the author wrote), not the referenced element inside `<defs>`.
+/// Only uniquely-owned nodes are rewritten; shared definition nodes are left
+/// untouched (their subtree is shared, so rewriting would mutate the original).
+fn retarget_shadow_sources(node: &mut SvgNode, source: usize) {
+    node.source_node = Some(source);
+    retarget_shadow_sources_children(&mut node.children, source);
+}
+
+fn retarget_shadow_sources_children(children: &mut [Arc<SvgNode>], source: usize) {
+    for child in children {
+        if let Some(child) = Arc::get_mut(child) {
+            retarget_shadow_sources(child, source);
+        }
+    }
 }

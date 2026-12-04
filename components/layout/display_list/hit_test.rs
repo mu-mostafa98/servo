@@ -396,6 +396,15 @@ fn hit_test_svg(
     let Some(source_node) =
         servo_svg::hit_test_svg_tree(svg_tree, point_in_svg, fragment_rect.size())
     else {
+        // Blank area inside the SVG: the `<svg>` element itself is the target,
+        // like any other replaced-element box (matching Chrome).
+        if let Some(tag) = svg_fragment.base.tag {
+            hit_test.items.push(HitTestResultItem {
+                node: tag.node,
+                point_in_target: point_in_svg.cast_unit(),
+                cursor: cursor(style.get_inherited_ui().cursor.keyword, Cursor::Default),
+            });
+        }
         return false;
     };
 

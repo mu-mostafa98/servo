@@ -17,11 +17,12 @@
 use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSideOffsets, LayoutSize};
 use webrender_api::{
     AlphaType, BorderDetails, BorderRadius, BorderSide, BorderStyle, ColorF, CommonItemProperties,
-    ImageRendering, NormalBorder, SpaceAndClipInfo,
+    FilterOp, ImageRendering, MixBlendMode, NormalBorder, PrimitiveFlags, PropertyBinding,
+    RasterSpace, SpaceAndClipInfo, StackingContextFlags, TransformStyle,
 };
 
 use crate::model::element::image::SvgImage;
-use crate::render::renderer::{Render, RenderContext};
+use crate::render::renderer::{Render, RenderContext, clip_chain_option};
 use crate::render::to_wr_image_key;
 use crate::render::traversal::compute_viewbox_transform;
 
@@ -31,6 +32,30 @@ impl Render for SvgImage {
         let y = ctx.svg_origin.y + self.y;
         let vp_w = self.width;
         let vp_h = self.height;
+
+        // Element-/group-level opacity. `push_image` has no opacity parameter,
+        // so wrap the image in a stacking context carrying an opacity filter
+        // (the same way CSS `opacity` is expressed natively).
+        let opacity = ctx.style.opacity.get();
+        let pushed_opacity = if opacity < 1.0 {
+            let opacity_filter =
+                FilterOp::Opacity(PropertyBinding::Value(opacity), opacity);
+            ctx.wr.push_stacking_context(
+                ctx.spatial_id,
+                PrimitiveFlags::default(),
+                clip_chain_option(ctx.clip_chain_id),
+                TransformStyle::Flat,
+                MixBlendMode::Normal,
+                &[opacity_filter],
+                &[],
+                RasterSpace::Screen,
+                StackingContextFlags::empty(),
+                None,
+            );
+            true
+        } else {
+            false
+        };
 
         let bounds = if let (Some(nw), Some(nh)) = (self.natural_width, self.natural_height) {
             // Apply preserveAspectRatio: fit the image's natural size into the
@@ -104,6 +129,10 @@ impl Render for SvgImage {
                     do_aa: true,
                 }),
             );
+        }
+
+        if pushed_opacity {
+            ctx.wr.pop_stacking_context();
         }
     }
 }
