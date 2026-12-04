@@ -23,6 +23,13 @@ use crate::render::renderer::{
 };
 use crate::{CachedRaster, RasterSink, RasterizedImage};
 
+/// Maximum pixmap size (in device pixels) for a cacheable uncropped raster.
+///
+/// Larger shapes keep the viewport-clipped pixmap (whose cache key pins the
+/// position, because cropping depends on placement) so off-screen geometry
+/// cannot size an enormous pixmap.
+const MAX_UNCROPPED_RASTER_PIXELS: f64 = 4_194_304.0; // 2048 x 2048
+
 /// Tolerance for flattening bezier curves into line segments.
 /// Lower values = smoother curves, more segments.
 /// 0.1 px is invisible to the user at any reasonable zoom level.
@@ -222,6 +229,7 @@ pub(crate) fn rasterize_bez(
             defs,
             clip_rect,
             svg_origin,
+            geometry.cropped,
         )
     });
     if let (Some(cache), Some(key)) = (sink.raster_cache, cache_key) &&
@@ -254,6 +262,7 @@ pub(crate) fn rasterize_bez(
         css_h,
         bbox,
         stroke_scale,
+        cropped,
     } = geometry;
     let translate_x = -origin_x * scale as f64;
     let translate_y = -origin_y * scale as f64;
@@ -391,7 +400,7 @@ pub(crate) fn rasterize_bez(
     // pixmap data and repositioning it so only the visible part remains. The
     // clip rect lives in the same layout space as `svg_origin`, so pixel
     // offsets are scaled by the device factor.
-    if let Some(clip) = clip_rect {
+    if cropped && let Some(clip) = clip_rect {
         let css_w = raster_w as f32 / scale;
         let css_h = raster_h as f32 / scale;
         let cx0 = raster_x.max(clip.min.x);
@@ -999,6 +1008,9 @@ struct RasterGeometry {
     css_h: f32,
     bbox: kurbo::Rect,
     stroke_scale: f32,
+    /// Whether the pixmap was clamped to the sub-viewport. Uncropped rasters
+    /// are position-independent, so moving the shape reuses them (Phase 2).
+    cropped: bool,
 }
 
 /// Compute the transformed path plus its raster placement and size.
@@ -1075,6 +1087,7 @@ fn raster_geometry(
     // Clamp the raster bounds to the visible sub-viewport so off-screen
     // geometry (huge coordinates / stroke widths) can't size an enormous
     // pixmap.
+    let mut cropped = false;
     if let Some(clip) = clip_rect {
         let l = kurbo::Rect::new(
             svg_origin.x as f64 + bbox.x0,
@@ -1092,12 +1105,25 @@ fn raster_geometry(
         if inter.width() <= 0.0 || inter.height() <= 0.0 {
             return None;
         }
-        bbox = kurbo::Rect::new(
-            inter.x0 - svg_origin.x as f64,
-            inter.y0 - svg_origin.y as f64,
-            inter.x1 - svg_origin.x as f64,
-            inter.y1 - svg_origin.y as f64,
-        );
+        // Prefer the *uncropped* geometry when it is small enough: its pixels
+        // no longer depend on the viewport position, so moving the shape reuses
+        // the cached raster (Phase 2). WebRender clips the image item to the
+        // fragment clip rect, so the visible result is unchanged. Oversized
+        // geometry keeps the viewport-clipped pixmap so it cannot size an
+        // enormous pixmap.
+        let dscale = scale.max(1e-4) as f64;
+        let device_area = (bbox.width() * dscale) * (bbox.height() * dscale);
+        let fits_u16 = bbox.width() * dscale <= u16::MAX as f64 &&
+            bbox.height() * dscale <= u16::MAX as f64;
+        if device_area > MAX_UNCROPPED_RASTER_PIXELS || !fits_u16 {
+            bbox = kurbo::Rect::new(
+                inter.x0 - svg_origin.x as f64,
+                inter.y0 - svg_origin.y as f64,
+                inter.x1 - svg_origin.x as f64,
+                inter.y1 - svg_origin.y as f64,
+            );
+            cropped = true;
+        }
     }
     if bbox.width() <= 0.0 || bbox.height() <= 0.0 {
         return None;
@@ -1141,6 +1167,7 @@ fn raster_geometry(
             css_h,
             bbox,
             stroke_scale,
+            cropped,
         },
     ))
 }
@@ -1167,6 +1194,7 @@ fn raster_content_key(
     defs: Defs<'_>,
     clip_rect: Option<LayoutRect>,
     svg_origin: &LayoutPoint,
+    cropped: bool,
 ) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
 
@@ -1255,23 +1283,24 @@ fn raster_content_key(
     node_xform.m12.to_bits().hash(&mut hasher);
     node_xform.m21.to_bits().hash(&mut hasher);
     node_xform.m22.to_bits().hash(&mut hasher);
-    // A clip crops the pixmap by position, so when one is active the exact
+    // A *cropped* pixmap depends on the viewport position, so the exact
     // placement becomes part of the content: hash the clip rect, the document
-    // origin and the translation. Unclipped shapes keep the translation-free
-    // key (movement reuse).
-    match clip_rect {
-        None => 0u8.hash(&mut hasher),
-        Some(clip) => {
-            1u8.hash(&mut hasher);
+    // origin and the translation. Uncropped (and unclipped) shapes keep the
+    // translation-free key, so moving them reuses the cached pixels (Phase 2).
+    if cropped {
+        1u8.hash(&mut hasher);
+        if let Some(clip) = clip_rect {
             clip.min.x.to_bits().hash(&mut hasher);
             clip.min.y.to_bits().hash(&mut hasher);
             clip.max.x.to_bits().hash(&mut hasher);
             clip.max.y.to_bits().hash(&mut hasher);
-            svg_origin.x.to_bits().hash(&mut hasher);
-            svg_origin.y.to_bits().hash(&mut hasher);
-            node_xform.m31.to_bits().hash(&mut hasher);
-            node_xform.m32.to_bits().hash(&mut hasher);
-        },
+        }
+        svg_origin.x.to_bits().hash(&mut hasher);
+        svg_origin.y.to_bits().hash(&mut hasher);
+        node_xform.m31.to_bits().hash(&mut hasher);
+        node_xform.m32.to_bits().hash(&mut hasher);
+    } else {
+        0u8.hash(&mut hasher);
     }
     viewbox_scale.0.to_bits().hash(&mut hasher);
     viewbox_scale.1.to_bits().hash(&mut hasher);
@@ -1599,6 +1628,7 @@ mod cache_key_tests {
             defs,
             None,
             &LayoutPoint::zero(),
+            false,
         )
     }
 
@@ -1693,6 +1723,7 @@ mod cache_key_tests {
             defs,
             None,
             &LayoutPoint::zero(),
+            false,
         );
         let translucent = raster_content_key(
             &bez,
@@ -1708,7 +1739,51 @@ mod cache_key_tests {
             defs,
             None,
             &LayoutPoint::zero(),
+            false,
         );
         assert_ne!(opaque, translucent);
+    }
+
+    #[test]
+    fn cropped_key_is_position_sensitive_but_uncropped_is_not() {
+        let store = DefStore::new();
+        let defs = store.defs();
+        let bez = test_bez();
+        let fill = solid_fill(10);
+        let clip = Some(LayoutRect::from_origin_and_size(
+            LayoutPoint::new(0.0, 0.0),
+            webrender_api::units::LayoutSize::new(200.0, 200.0),
+        ));
+        let origin = LayoutPoint::zero();
+        let identity = Transform2D::<f32, (), ()>::identity();
+        let moved = Transform2D::<f32, (), ()>::translation(50.0, 10.0);
+        let key_for = |xform, cropped| {
+            raster_content_key(
+                &bez,
+                Some(&fill),
+                None,
+                1.0,
+                (1.0, 1.0),
+                1.0,
+                xform,
+                false,
+                None,
+                ColorInterpolation::Srgb,
+                defs,
+                clip,
+                &origin,
+                cropped,
+            )
+        };
+        assert_eq!(
+            key_for(identity, false),
+            key_for(moved, false),
+            "uncropped rasters are translation invariant (movement reuse)",
+        );
+        assert_ne!(
+            key_for(identity, true),
+            key_for(moved, true),
+            "cropped rasters pin the position",
+        );
     }
 }
