@@ -248,6 +248,7 @@ pub(crate) fn rasterize_bez(
                 scale,
                 data: std::sync::Arc::clone(&cached.data),
                 content_hash: cached.content_hash,
+                clip: clip_rect,
             },
         );
         return;
@@ -497,6 +498,7 @@ pub(crate) fn rasterize_bez(
             scale,
             data,
             content_hash: hash,
+            clip: clip_rect,
         },
     );
 }

@@ -66,6 +66,10 @@ pub struct RasterizedImage {
     pub data: std::sync::Arc<Vec<u8>>,
     /// Content hash used to key the image cache.
     pub content_hash: u64,
+    /// Optional clip rect in the same space as the raster position (raster
+    /// space: add the sink origin to get document space). Used to clip
+    /// uncropped rasters to a nested `<svg>` sub-viewport.
+    pub clip: Option<LayoutRect>,
 }
 
 /// A rasterized shape stored in the layout-thread raster cache.
@@ -178,8 +182,21 @@ impl RasterSink<'_> {
                 raster.height as f32 / raster.scale,
             ),
         );
+        // A raster may carry an additional clip (e.g. a nested `<svg>`
+        // sub-viewport) in raster space; translate it into document space and
+        // intersect with the fragment clip.
+        let clip_rect = match raster.clip {
+            Some(clip) => {
+                let clip = clip.translate(self.origin.to_vector());
+                match self.clip_rect.intersection(&clip) {
+                    Some(clip) => clip,
+                    None => return, // fully clipped away
+                }
+            },
+            None => self.clip_rect,
+        };
         let common = CommonItemProperties {
-            clip_rect: self.clip_rect,
+            clip_rect,
             spatial_id: self.spatial_id,
             clip_chain_id: self.clip_chain_id,
             flags: self.flags,

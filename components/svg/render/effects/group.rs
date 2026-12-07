@@ -188,6 +188,7 @@ fn emit_group_composite(
             scale: device_scale,
             data: std::sync::Arc::new(rgba),
             content_hash: hash,
+            clip: None,
         },
     );
 }
