@@ -21,7 +21,14 @@ use crate::render::geometry::{ComplexClip, path_data_to_bez};
 use crate::render::renderer::{
     Render, RenderContext, color_interpolation, fill_rule, non_scaling_stroke, transform,
 };
-use crate::{RasterSink, RasterizedImage};
+use crate::{CachedRaster, RasterSink, RasterizedImage};
+
+/// Maximum pixmap size (in device pixels) for a cacheable uncropped raster.
+///
+/// Larger shapes keep the viewport-clipped pixmap (whose cache key pins the
+/// position, because cropping depends on placement) so off-screen geometry
+/// cannot size an enormous pixmap.
+const MAX_UNCROPPED_RASTER_PIXELS: f64 = 4_194_304.0; // 2048 x 2048
 
 /// Tolerance for flattening bezier curves into line segments.
 /// Lower values = smoother curves, more segments.
@@ -184,136 +191,79 @@ pub(crate) fn rasterize_bez(
     shape_ci: ColorInterpolation,
     subpixel_origin: bool,
 ) {
-    // Approximate scalar scale of the accumulated node transform, used to keep
-    // stroke widths/dashes proportional. `sqrt(|det|)` is exact for uniform
-    // scale and a reasonable approximation for skew/rotation.
-    let node_scale = (node_xform.m11 * node_xform.m22 - node_xform.m12 * node_xform.m21)
-        .abs()
-        .sqrt()
-        .max(1e-4);
-    // CSS-space scale (viewBox × node transform), used for the stroke inset
-    // that expands the layout-space bounding box.
-    let css_scale = viewbox_scale.0 * node_scale;
-    // Device-space scale (CSS scale × device pixel ratio), used for the stroke
-    // width/dash lengths at raster time.
-    let total_scale = css_scale * scale;
-    // `vector-effect: non-scaling-stroke` keeps the stroke constant in screen
-    // space, ignoring the element's transforms (and the viewBox scale). The
-    // geometry is still transformed, so the stroke is rasterized at its
-    // authored width in screen CSS pixels — only the device scale applies.
-    let stroke_scale = if non_scaling_stroke {
-        scale
-    } else {
-        total_scale
+    let Some((bez_scaled, geometry)) = raster_geometry(
+        bez,
+        stroke,
+        svg_origin,
+        viewbox_scale,
+        scale,
+        node_xform,
+        non_scaling_stroke,
+        clip_rect,
+        subpixel_origin,
+    ) else {
+        return;
     };
-    // The stroke's width in the CSS space `bez_scaled` lives in: used to expand
-    // the pixmap bounds to include the (centered) stroke overhang.
-    let stroke_css_scale = stroke_scale / scale;
 
-    // Apply the node transform (full affine: translate/scale/rotate/skew), then
-    // the viewBox scale so the pixmap is rasterized at viewport resolution.
-    let mut bez_scaled = bez.clone();
-    bez_scaled.apply_affine(transform_to_affine(&node_xform));
-    bez_scaled.apply_affine(vello_cpu::kurbo::Affine::scale_non_uniform(
-        viewbox_scale.0 as f64,
-        viewbox_scale.1 as f64,
-    ));
-
-    let mut bbox = bez_scaled.bounding_box();
-    // Expand the pixmap to include the stroke, which is centered on the path
-    // outline and would otherwise be clipped at the fill's bounding box.
-    if let Some(s) = stroke {
-        // A centered stroke extends half its width beyond the path outline.
-        // Sharp miter joins extend further — up to (width/2) × miter-limit —
-        // and would be clipped at the pixmap edge if we only reserved the
-        // half-width (a clipped miter tip renders like a bevel). Square caps
-        // likewise reach (width/2) × √2 at their corners.
-        let half_width = s.width.get() as f64 * stroke_css_scale as f64 / 2.0;
-        let join_inset = match s.line_join {
-            LineJoin::Miter | LineJoin::MiterClip => {
-                half_width * (s.miter_limit.max(1.0) as f64)
+    // Phase 1 raster cache: identical shape content is rasterized once. The
+    // key excludes translation (Phase 2), so moving a shape without changing
+    // its geometry, paint or scale reuses the pixels too. Sub-viewport
+    // clipping crops the pixmap by position, and masks/complex clips alter the
+    // pixels, so those bypass the cache.
+    let cacheable = sink.raster_cache.is_some() &&
+        complex_clips.is_empty() &&
+        alpha_mask.is_none() &&
+        !subpixel_origin;
+    let cache_key = cacheable.then(|| {
+        raster_content_key(
+            bez,
+            fill,
+            stroke,
+            node_opacity,
+            viewbox_scale,
+            scale,
+            node_xform,
+            non_scaling_stroke,
+            path_length,
+            shape_ci,
+            defs,
+            clip_rect,
+            svg_origin,
+            geometry.cropped,
+        )
+    });
+    if let (Some(cache), Some(key)) = (sink.raster_cache, cache_key) &&
+        let Some(cached) = cache.get(key) &&
+        cached.width == u32::from(geometry.width) &&
+        cached.height == u32::from(geometry.height) &&
+        cached.scale == scale
+    {
+        sink.emit(
+            wr,
+            RasterizedImage {
+                x: svg_origin.x + geometry.origin_x as f32,
+                y: svg_origin.y + geometry.origin_y as f32,
+                width: cached.width,
+                height: cached.height,
+                scale,
+                data: std::sync::Arc::clone(&cached.data),
+                content_hash: cached.content_hash,
             },
-            _ => half_width,
-        };
-        let cap_inset = match s.line_cap {
-            LineCap::Square => half_width * std::f64::consts::SQRT_2,
-            _ => half_width,
-        };
-        let inset = join_inset.max(cap_inset);
-        bbox = kurbo::Rect::new(
-            bbox.x0 - inset,
-            bbox.y0 - inset,
-            bbox.x1 + inset,
-            bbox.y1 + inset,
         );
-    }
-    // Clamp the raster bounds to the visible sub-viewport so off-screen
-    // geometry (huge coordinates / stroke widths) can't size an enormous
-    // pixmap. `bbox` lives in the rasterized path's local space while
-    // `clip_rect` lives in the same space as `svg_origin` (see the crop
-    // below), so translate `bbox` by `svg_origin` to intersect, then back.
-    if let Some(clip) = clip_rect {
-        let l = kurbo::Rect::new(
-            svg_origin.x as f64 + bbox.x0,
-            svg_origin.y as f64 + bbox.y0,
-            svg_origin.x as f64 + bbox.x1,
-            svg_origin.y as f64 + bbox.y1,
-        );
-        let c = kurbo::Rect::new(
-            clip.min.x as f64,
-            clip.min.y as f64,
-            clip.max.x as f64,
-            clip.max.y as f64,
-        );
-        let inter = l.intersect(c);
-        if inter.width() <= 0.0 || inter.height() <= 0.0 {
-            return; // fully outside the viewport — nothing to draw
-        }
-        bbox = kurbo::Rect::new(
-            inter.x0 - svg_origin.x as f64,
-            inter.y0 - svg_origin.y as f64,
-            inter.x1 - svg_origin.x as f64,
-            inter.y1 - svg_origin.y as f64,
-        );
-    }
-    if bbox.width() <= 0.0 || bbox.height() <= 0.0 {
         return;
     }
-    let dscale = scale.max(1e-4) as f64;
-    // Pixmap origin (in CSS space), its device-pixel size, and its CSS size.
-    //
-    // `subpixel_origin` (used for text glyph outlines) snaps the pixmap to whole
-    // device pixels and keeps the path's fractional offset inside it, so the
-    // uploaded image lands on an integer boundary and is not resampled/snapped
-    // by WebRender at a fractional offset. Without it the historical
-    // bbox-anchored pixmap is used.
-    let (origin_x, origin_y, w, h, css_w, css_h) = if subpixel_origin {
-        let dev_x0 = (bbox.x0 * dscale).floor();
-        let dev_y0 = (bbox.y0 * dscale).floor();
-        let dev_x1 = (bbox.x1 * dscale).ceil();
-        let dev_y1 = (bbox.y1 * dscale).ceil();
-        let w = (dev_x1 - dev_x0).max(1.0).min(u16::MAX as f64) as u16;
-        let h = (dev_y1 - dev_y0).max(1.0).min(u16::MAX as f64) as u16;
-        (
-            dev_x0 / dscale,
-            dev_y0 / dscale,
-            w,
-            h,
-            w as f32 / scale.max(1e-4),
-            h as f32 / scale.max(1e-4),
-        )
-    } else {
-        let css_w = (bbox.width().ceil() as u16).max(1);
-        let css_h = (bbox.height().ceil() as u16).max(1);
-        (
-            bbox.x0,
-            bbox.y0,
-            ((css_w as f32 * scale).ceil() as u16).max(1),
-            ((css_h as f32 * scale).ceil() as u16).max(1),
-            css_w as f32,
-            css_h as f32,
-        )
-    };
+
+    let RasterGeometry {
+        origin_x,
+        origin_y,
+        width: w,
+        height: h,
+        css_w,
+        css_h,
+        bbox,
+        stroke_scale,
+        cropped,
+    } = geometry;
     let translate_x = -origin_x * scale as f64;
     let translate_y = -origin_y * scale as f64;
 
@@ -450,7 +400,7 @@ pub(crate) fn rasterize_bez(
     // pixmap data and repositioning it so only the visible part remains. The
     // clip rect lives in the same layout space as `svg_origin`, so pixel
     // offsets are scaled by the device factor.
-    if let Some(clip) = clip_rect {
+    if cropped && let Some(clip) = clip_rect {
         let css_w = raster_w as f32 / scale;
         let css_h = raster_h as f32 / scale;
         let cx0 = raster_x.max(clip.min.x);
@@ -521,6 +471,22 @@ pub(crate) fn rasterize_bez(
     rgba.hash(&mut hasher);
     let hash = hasher.finish();
 
+    // Store the pixels for reuse (Phase 1 raster cache), sharing the same
+    // allocation with the image-cache upload below.
+    let data = std::sync::Arc::new(rgba);
+    if let (Some(cache), Some(key)) = (sink.raster_cache, cache_key) {
+        cache.put(
+            key,
+            std::sync::Arc::new(CachedRaster {
+                width: raster_w,
+                height: raster_h,
+                scale,
+                content_hash: hash,
+                data: std::sync::Arc::clone(&data),
+            }),
+        );
+    }
+
     sink.emit(
         wr,
         RasterizedImage {
@@ -529,7 +495,7 @@ pub(crate) fn rasterize_bez(
             width: raster_w,
             height: raster_h,
             scale,
-            data: rgba,
+            data,
             content_hash: hash,
         },
     );
@@ -1030,6 +996,391 @@ fn flatten_subpaths(path: &BezPath) -> Vec<Vec<KurboPoint>> {
 
 // ======================= Tests =======================
 
+
+/// Raster placement/size for a shape, shared by rasterization and the cache-hit
+/// path (which must not rasterize but still needs the pixmap's position).
+struct RasterGeometry {
+    origin_x: f64,
+    origin_y: f64,
+    width: u16,
+    height: u16,
+    css_w: f32,
+    css_h: f32,
+    bbox: kurbo::Rect,
+    stroke_scale: f32,
+    /// Whether the pixmap was clamped to the sub-viewport. Uncropped rasters
+    /// are position-independent, so moving the shape reuses them (Phase 2).
+    cropped: bool,
+}
+
+/// Compute the transformed path plus its raster placement and size.
+///
+/// This is the geometry half of [`rasterize_bez`]; the cache-hit path calls it
+/// to position the cached pixels at the shape's current location without
+/// touching vello_cpu.
+#[allow(clippy::too_many_arguments)]
+fn raster_geometry(
+    bez: &BezPath,
+    stroke: Option<&StrokeParams>,
+    svg_origin: &LayoutPoint,
+    viewbox_scale: (f32, f32),
+    scale: f32,
+    node_xform: Transform2D<f32, (), ()>,
+    non_scaling_stroke: bool,
+    clip_rect: Option<LayoutRect>,
+    subpixel_origin: bool,
+) -> Option<(BezPath, RasterGeometry)> {
+    // Approximate scalar scale of the accumulated node transform, used to keep
+    // stroke widths/dashes proportional. `sqrt(|det|)` is exact for uniform
+    // scale and a reasonable approximation for skew/rotation.
+    let node_scale = (node_xform.m11 * node_xform.m22 - node_xform.m12 * node_xform.m21)
+        .abs()
+        .sqrt()
+        .max(1e-4);
+    // CSS-space scale (viewBox × node transform), used for the stroke inset
+    // that expands the layout-space bounding box.
+    let css_scale = viewbox_scale.0 * node_scale;
+    // Device-space scale (CSS scale × device pixel ratio), used for the stroke
+    // width/dash lengths at raster time.
+    let total_scale = css_scale * scale;
+    let stroke_scale = if non_scaling_stroke {
+        scale
+    } else {
+        total_scale
+    };
+    // The stroke's width in the CSS space `bez_scaled` lives in: used to expand
+    // the pixmap bounds to include the (centered) stroke overhang.
+    let stroke_css_scale = stroke_scale / scale;
+
+    // Apply the node transform (full affine: translate/scale/rotate/skew), then
+    // the viewBox scale so the pixmap is rasterized at viewport resolution.
+    let mut bez_scaled = bez.clone();
+    bez_scaled.apply_affine(transform_to_affine(&node_xform));
+    bez_scaled.apply_affine(vello_cpu::kurbo::Affine::scale_non_uniform(
+        viewbox_scale.0 as f64,
+        viewbox_scale.1 as f64,
+    ));
+
+    let mut bbox = bez_scaled.bounding_box();
+    // Expand the pixmap to include the stroke, which is centered on the path
+    // outline and would otherwise be clipped at the fill's bounding box.
+    if let Some(s) = stroke {
+        let half_width = s.width.get() as f64 * stroke_css_scale as f64 / 2.0;
+        let join_inset = match s.line_join {
+            LineJoin::Miter | LineJoin::MiterClip => {
+                half_width * (s.miter_limit.max(1.0) as f64)
+            },
+            _ => half_width,
+        };
+        let cap_inset = match s.line_cap {
+            LineCap::Square => half_width * std::f64::consts::SQRT_2,
+            _ => half_width,
+        };
+        let inset = join_inset.max(cap_inset);
+        bbox = kurbo::Rect::new(
+            bbox.x0 - inset,
+            bbox.y0 - inset,
+            bbox.x1 + inset,
+            bbox.y1 + inset,
+        );
+    }
+    // Clamp the raster bounds to the visible sub-viewport so off-screen
+    // geometry (huge coordinates / stroke widths) can't size an enormous
+    // pixmap.
+    let mut cropped = false;
+    if let Some(clip) = clip_rect {
+        let l = kurbo::Rect::new(
+            svg_origin.x as f64 + bbox.x0,
+            svg_origin.y as f64 + bbox.y0,
+            svg_origin.x as f64 + bbox.x1,
+            svg_origin.y as f64 + bbox.y1,
+        );
+        let c = kurbo::Rect::new(
+            clip.min.x as f64,
+            clip.min.y as f64,
+            clip.max.x as f64,
+            clip.max.y as f64,
+        );
+        let inter = l.intersect(c);
+        if inter.width() <= 0.0 || inter.height() <= 0.0 {
+            return None;
+        }
+        // Prefer the *uncropped* geometry when it is small enough: its pixels
+        // no longer depend on the viewport position, so moving the shape reuses
+        // the cached raster (Phase 2). WebRender clips the image item to the
+        // fragment clip rect, so the visible result is unchanged. Oversized
+        // geometry keeps the viewport-clipped pixmap so it cannot size an
+        // enormous pixmap.
+        let dscale = scale.max(1e-4) as f64;
+        let device_area = (bbox.width() * dscale) * (bbox.height() * dscale);
+        let fits_u16 = bbox.width() * dscale <= u16::MAX as f64 &&
+            bbox.height() * dscale <= u16::MAX as f64;
+        if device_area > MAX_UNCROPPED_RASTER_PIXELS || !fits_u16 {
+            bbox = kurbo::Rect::new(
+                inter.x0 - svg_origin.x as f64,
+                inter.y0 - svg_origin.y as f64,
+                inter.x1 - svg_origin.x as f64,
+                inter.y1 - svg_origin.y as f64,
+            );
+            cropped = true;
+        }
+    }
+    if bbox.width() <= 0.0 || bbox.height() <= 0.0 {
+        return None;
+    }
+    let dscale = scale.max(1e-4) as f64;
+    let (origin_x, origin_y, w, h, css_w, css_h) = if subpixel_origin {
+        let dev_x0 = (bbox.x0 * dscale).floor();
+        let dev_y0 = (bbox.y0 * dscale).floor();
+        let dev_x1 = (bbox.x1 * dscale).ceil();
+        let dev_y1 = (bbox.y1 * dscale).ceil();
+        let w = (dev_x1 - dev_x0).max(1.0).min(u16::MAX as f64) as u16;
+        let h = (dev_y1 - dev_y0).max(1.0).min(u16::MAX as f64) as u16;
+        (
+            dev_x0 / dscale,
+            dev_y0 / dscale,
+            w,
+            h,
+            w as f32 / scale.max(1e-4),
+            h as f32 / scale.max(1e-4),
+        )
+    } else {
+        let css_w = (bbox.width().ceil() as u16).max(1);
+        let css_h = (bbox.height().ceil() as u16).max(1);
+        (
+            bbox.x0,
+            bbox.y0,
+            ((css_w as f32 * scale).ceil() as u16).max(1),
+            ((css_h as f32 * scale).ceil() as u16).max(1),
+            css_w as f32,
+            css_h as f32,
+        )
+    };
+    Some((
+        bez_scaled,
+        RasterGeometry {
+            origin_x,
+            origin_y,
+            width: w,
+            height: h,
+            css_w,
+            css_h,
+            bbox,
+            stroke_scale,
+            cropped,
+        },
+    ))
+}
+
+/// Content fingerprint for the raster cache.
+///
+/// Deliberately excludes the translation part of `node_xform` (and the document
+/// origin), so moving a shape without changing its geometry, paint or scale
+/// reuses the cached pixels (Phase 2). Everything that changes the pixels —
+/// path geometry, resolved paint, stroke parameters, opacity, scales and the
+/// transform's linear part — is hashed.
+#[allow(clippy::too_many_arguments)]
+fn raster_content_key(
+    bez: &BezPath,
+    fill: Option<&FillParams>,
+    stroke: Option<&StrokeParams>,
+    node_opacity: f32,
+    viewbox_scale: (f32, f32),
+    scale: f32,
+    node_xform: Transform2D<f32, (), ()>,
+    non_scaling_stroke: bool,
+    path_length: Option<f32>,
+    shape_ci: ColorInterpolation,
+    defs: Defs<'_>,
+    clip_rect: Option<LayoutRect>,
+    svg_origin: &LayoutPoint,
+    cropped: bool,
+) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+
+    for element in bez.elements() {
+        match element {
+            PathEl::MoveTo(p) => {
+                0u8.hash(&mut hasher);
+                hash_kurbo_point(&mut hasher, &p);
+            },
+            PathEl::LineTo(p) => {
+                1u8.hash(&mut hasher);
+                hash_kurbo_point(&mut hasher, &p);
+            },
+            PathEl::QuadTo(p0, p1) => {
+                2u8.hash(&mut hasher);
+                hash_kurbo_point(&mut hasher, &p0);
+                hash_kurbo_point(&mut hasher, &p1);
+            },
+            PathEl::CurveTo(p0, p1, p2) => {
+                3u8.hash(&mut hasher);
+                hash_kurbo_point(&mut hasher, &p0);
+                hash_kurbo_point(&mut hasher, &p1);
+                hash_kurbo_point(&mut hasher, &p2);
+            },
+            PathEl::ClosePath => 4u8.hash(&mut hasher),
+        }
+    }
+
+    match fill {
+        None => 0u8.hash(&mut hasher),
+        Some(f) => {
+            1u8.hash(&mut hasher);
+            hash_paint_server(&mut hasher, f.paint_server.as_ref(), defs);
+            f.opacity.get().to_bits().hash(&mut hasher);
+            (f.fill_rule == FillRule::EvenOdd).hash(&mut hasher);
+        },
+    }
+
+    match stroke {
+        None => 0u8.hash(&mut hasher),
+        Some(s) => {
+            1u8.hash(&mut hasher);
+            hash_paint_server(&mut hasher, s.paint_server.as_ref(), defs);
+            s.opacity.get().to_bits().hash(&mut hasher);
+            s.width.get().to_bits().hash(&mut hasher);
+            match s.line_cap {
+                LineCap::Butt => 0u8,
+                LineCap::Round => 1,
+                LineCap::Square => 2,
+            }
+            .hash(&mut hasher);
+            match s.line_join {
+                LineJoin::Miter => 0u8,
+                LineJoin::MiterClip => 1,
+                LineJoin::Round => 2,
+                LineJoin::Bevel => 3,
+                LineJoin::Arcs => 4,
+            }
+            .hash(&mut hasher);
+            s.miter_limit.to_bits().hash(&mut hasher);
+            match &s.dash_array {
+                None => 0u8.hash(&mut hasher),
+                Some(dashes) => {
+                    1u8.hash(&mut hasher);
+                    dashes.len().hash(&mut hasher);
+                    for dash in dashes {
+                        dash.to_bits().hash(&mut hasher);
+                    }
+                },
+            }
+            s.dash_offset.to_bits().hash(&mut hasher);
+        },
+    }
+
+    node_opacity.to_bits().hash(&mut hasher);
+    match path_length {
+        None => 0u8.hash(&mut hasher),
+        Some(length) => {
+            1u8.hash(&mut hasher);
+            length.to_bits().hash(&mut hasher);
+        },
+    }
+    // Linear part only: translation is intentionally excluded so movement
+    // reuses the pixels (Phase 2).
+    node_xform.m11.to_bits().hash(&mut hasher);
+    node_xform.m12.to_bits().hash(&mut hasher);
+    node_xform.m21.to_bits().hash(&mut hasher);
+    node_xform.m22.to_bits().hash(&mut hasher);
+    // A *cropped* pixmap depends on the viewport position, so the exact
+    // placement becomes part of the content: hash the clip rect, the document
+    // origin and the translation. Uncropped (and unclipped) shapes keep the
+    // translation-free key, so moving them reuses the cached pixels (Phase 2).
+    if cropped {
+        1u8.hash(&mut hasher);
+        if let Some(clip) = clip_rect {
+            clip.min.x.to_bits().hash(&mut hasher);
+            clip.min.y.to_bits().hash(&mut hasher);
+            clip.max.x.to_bits().hash(&mut hasher);
+            clip.max.y.to_bits().hash(&mut hasher);
+        }
+        svg_origin.x.to_bits().hash(&mut hasher);
+        svg_origin.y.to_bits().hash(&mut hasher);
+        node_xform.m31.to_bits().hash(&mut hasher);
+        node_xform.m32.to_bits().hash(&mut hasher);
+    } else {
+        0u8.hash(&mut hasher);
+    }
+    viewbox_scale.0.to_bits().hash(&mut hasher);
+    viewbox_scale.1.to_bits().hash(&mut hasher);
+    scale.to_bits().hash(&mut hasher);
+    non_scaling_stroke.hash(&mut hasher);
+    match shape_ci {
+        ColorInterpolation::Auto => 0u8,
+        ColorInterpolation::Srgb => 1,
+        ColorInterpolation::LinearRGB => 2,
+    }
+    .hash(&mut hasher);
+
+    hasher.finish()
+}
+
+fn hash_kurbo_point(hasher: &mut impl Hasher, point: &KurboPoint) {
+    point.x.to_bits().hash(hasher);
+    point.y.to_bits().hash(hasher);
+}
+
+/// Hash a paint server's identity: colors by value, gradient/pattern
+/// definitions by their `Arc` identity (definitions are rebuilt when changed,
+/// which allocates a new `Arc`), and references by their resolved definition.
+fn hash_paint_server(hasher: &mut impl Hasher, paint: Option<&PaintServer>, defs: Defs<'_>) {
+    let Some(paint) = paint else {
+        0u8.hash(hasher);
+        return;
+    };
+    match paint {
+        PaintServer::Solid(color) => {
+            1u8.hash(hasher);
+            color.red.hash(hasher);
+            color.green.hash(hasher);
+            color.blue.hash(hasher);
+            color.alpha.hash(hasher);
+        },
+        PaintServer::Gradient(gradient) => {
+            2u8.hash(hasher);
+            (std::sync::Arc::as_ptr(gradient) as usize).hash(hasher);
+        },
+        PaintServer::Pattern(pattern) => {
+            3u8.hash(hasher);
+            (std::sync::Arc::as_ptr(pattern) as usize).hash(hasher);
+        },
+        PaintServer::Ref { id, fallback } => {
+            4u8.hash(hasher);
+            id.as_str().hash(hasher);
+            if let Some(color) = fallback {
+                color.red.hash(hasher);
+                color.green.hash(hasher);
+                color.blue.hash(hasher);
+                color.alpha.hash(hasher);
+            }
+            match defs.resolve_paint_server(paint) {
+                Some(PaintServer::Gradient(gradient)) => {
+                    5u8.hash(hasher);
+                    (std::sync::Arc::as_ptr(&gradient) as usize).hash(hasher);
+                },
+                Some(PaintServer::Pattern(pattern)) => {
+                    6u8.hash(hasher);
+                    (std::sync::Arc::as_ptr(&pattern) as usize).hash(hasher);
+                },
+                Some(PaintServer::Solid(color)) => {
+                    7u8.hash(hasher);
+                    color.red.hash(hasher);
+                    color.green.hash(hasher);
+                    color.blue.hash(hasher);
+                    color.alpha.hash(hasher);
+                },
+                Some(PaintServer::Ref { .. }) => 8u8.hash(hasher),
+                Some(PaintServer::ContextFill) => 9u8.hash(hasher),
+                Some(PaintServer::ContextStroke) => 10u8.hash(hasher),
+                None => 11u8.hash(hasher),
+            }
+        },
+        PaintServer::ContextFill => 12u8.hash(hasher),
+        PaintServer::ContextStroke => 13u8.hash(hasher),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use vello_cpu::kurbo::{Point, Rect};
@@ -1177,5 +1528,262 @@ mod tests {
             let rg = radial(GradientUnits::ObjectBoundingBox, transform);
             assert!(resolve(&rg).is_none());
         }
+    }
+}
+
+
+#[cfg(test)]
+mod cache_key_tests {
+    use super::*;
+    use crate::model::document::{ClipPathDef, FilterDef, MarkerDef, MaskDef, PatternDef};
+    use crate::model::geometry::{PathCommand, PathData, Point as ModelPoint};
+    use crate::model::units::Opacity;
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    /// Owns empty definition maps so tests can build a `Defs<'_>` value.
+    struct DefStore {
+        gradients: HashMap<String, Arc<GradientDef>>,
+        clip_paths: HashMap<String, Arc<ClipPathDef>>,
+        patterns: HashMap<String, Arc<PatternDef>>,
+        masks: HashMap<String, Arc<MaskDef>>,
+        filters: HashMap<String, Arc<FilterDef>>,
+        markers: HashMap<String, Arc<MarkerDef>>,
+    }
+
+    impl DefStore {
+        fn new() -> Self {
+            Self {
+                gradients: HashMap::new(),
+                clip_paths: HashMap::new(),
+                patterns: HashMap::new(),
+                masks: HashMap::new(),
+                filters: HashMap::new(),
+                markers: HashMap::new(),
+            }
+        }
+
+        fn defs(&self) -> Defs<'_> {
+            Defs {
+                gradients: &self.gradients,
+                clip_paths: &self.clip_paths,
+                patterns: &self.patterns,
+                masks: &self.masks,
+                filters: &self.filters,
+                markers: &self.markers,
+            }
+        }
+    }
+
+    fn test_bez() -> BezPath {
+        path_data_to_bez(&PathData {
+            commands: vec![
+                PathCommand::MoveTo(ModelPoint::new(10.0, 10.0)),
+                PathCommand::LineTo(ModelPoint::new(90.0, 10.0)),
+                PathCommand::LineTo(ModelPoint::new(50.0, 90.0)),
+                PathCommand::Close,
+            ],
+        })
+    }
+
+    fn solid_fill(red: u8) -> FillParams {
+        FillParams {
+            paint_server: Some(PaintServer::Solid(svgtypes::Color::new_rgb(red, 20, 30))),
+            opacity: Opacity::ONE,
+            fill_rule: FillRule::NonZero,
+        }
+    }
+
+    fn solid_stroke(width: f32) -> StrokeParams {
+        StrokeParams {
+            paint_server: Some(PaintServer::Solid(svgtypes::Color::new_rgb(1, 2, 3))),
+            opacity: Opacity::ONE,
+            width: crate::model::units::Length::new(width),
+            line_cap: LineCap::Butt,
+            line_join: LineJoin::Miter,
+            miter_limit: 4.0,
+            dash_array: None,
+            dash_offset: 0.0,
+        }
+    }
+
+    fn key(
+        bez: &BezPath,
+        fill: &FillParams,
+        stroke: Option<&StrokeParams>,
+        xform: Transform2D<f32, (), ()>,
+        defs: Defs<'_>,
+    ) -> u64 {
+        raster_content_key(
+            bez,
+            Some(fill),
+            stroke,
+            1.0,
+            (1.0, 1.0),
+            1.0,
+            xform,
+            false,
+            None,
+            ColorInterpolation::Srgb,
+            defs,
+            None,
+            &LayoutPoint::zero(),
+            false,
+        )
+    }
+
+    #[test]
+    fn key_is_translation_invariant() {
+        // Phase 2: moving a shape must not change the key (pixels are identical).
+        let store = DefStore::new();
+        let defs = store.defs();
+        let bez = test_bez();
+        let fill = solid_fill(10);
+        let identity = Transform2D::<f32, (), ()>::identity();
+        let moved = Transform2D::<f32, (), ()>::translation(42.0, -17.5);
+        assert_eq!(
+            key(&bez, &fill, None, identity, defs),
+            key(&bez, &fill, None, moved, defs),
+        );
+    }
+
+    #[test]
+    fn key_changes_with_geometry() {
+        let store = DefStore::new();
+        let defs = store.defs();
+        let fill = solid_fill(10);
+        let identity = Transform2D::<f32, (), ()>::identity();
+        let mut other = test_bez();
+        other.elements_mut()[1] = PathEl::LineTo(KurboPoint::new(95.0, 10.0));
+        assert_ne!(
+            key(&test_bez(), &fill, None, identity, defs),
+            key(&other, &fill, None, identity, defs),
+        );
+    }
+
+    #[test]
+    fn key_changes_with_fill() {
+        let store = DefStore::new();
+        let defs = store.defs();
+        let bez = test_bez();
+        let identity = Transform2D::<f32, (), ()>::identity();
+        assert_ne!(
+            key(&bez, &solid_fill(10), None, identity, defs),
+            key(&bez, &solid_fill(11), None, identity, defs),
+        );
+    }
+
+    #[test]
+    fn key_changes_with_stroke_width() {
+        let store = DefStore::new();
+        let defs = store.defs();
+        let bez = test_bez();
+        let fill = solid_fill(10);
+        let identity = Transform2D::<f32, (), ()>::identity();
+        let thin = solid_stroke(1.0);
+        let thick = solid_stroke(2.0);
+        assert_ne!(
+            key(&bez, &fill, Some(&thin), identity, defs),
+            key(&bez, &fill, Some(&thick), identity, defs),
+        );
+    }
+
+    #[test]
+    fn key_changes_with_scale_and_rotation() {
+        let store = DefStore::new();
+        let defs = store.defs();
+        let bez = test_bez();
+        let fill = solid_fill(10);
+        let identity = Transform2D::<f32, (), ()>::identity();
+        let scaled = Transform2D::<f32, (), ()>::scale(2.0, 2.0);
+        let rotated = Transform2D::<f32, (), ()>::new(0.8, 0.6, -0.6, 0.8, 0.0, 0.0);
+        let base = key(&bez, &fill, None, identity, defs);
+        assert_ne!(base, key(&bez, &fill, None, scaled, defs));
+        assert_ne!(base, key(&bez, &fill, None, rotated, defs));
+    }
+
+    #[test]
+    fn key_changes_with_opacity() {
+        let store = DefStore::new();
+        let defs = store.defs();
+        let bez = test_bez();
+        let fill = solid_fill(10);
+        let identity = Transform2D::<f32, (), ()>::identity();
+        let opaque = raster_content_key(
+            &bez,
+            Some(&fill),
+            None,
+            1.0,
+            (1.0, 1.0),
+            1.0,
+            identity,
+            false,
+            None,
+            ColorInterpolation::Srgb,
+            defs,
+            None,
+            &LayoutPoint::zero(),
+            false,
+        );
+        let translucent = raster_content_key(
+            &bez,
+            Some(&fill),
+            None,
+            0.5,
+            (1.0, 1.0),
+            1.0,
+            identity,
+            false,
+            None,
+            ColorInterpolation::Srgb,
+            defs,
+            None,
+            &LayoutPoint::zero(),
+            false,
+        );
+        assert_ne!(opaque, translucent);
+    }
+
+    #[test]
+    fn cropped_key_is_position_sensitive_but_uncropped_is_not() {
+        let store = DefStore::new();
+        let defs = store.defs();
+        let bez = test_bez();
+        let fill = solid_fill(10);
+        let clip = Some(LayoutRect::from_origin_and_size(
+            LayoutPoint::new(0.0, 0.0),
+            webrender_api::units::LayoutSize::new(200.0, 200.0),
+        ));
+        let origin = LayoutPoint::zero();
+        let identity = Transform2D::<f32, (), ()>::identity();
+        let moved = Transform2D::<f32, (), ()>::translation(50.0, 10.0);
+        let key_for = |xform, cropped| {
+            raster_content_key(
+                &bez,
+                Some(&fill),
+                None,
+                1.0,
+                (1.0, 1.0),
+                1.0,
+                xform,
+                false,
+                None,
+                ColorInterpolation::Srgb,
+                defs,
+                clip,
+                &origin,
+                cropped,
+            )
+        };
+        assert_eq!(
+            key_for(identity, false),
+            key_for(moved, false),
+            "uncropped rasters are translation invariant (movement reuse)",
+        );
+        assert_ne!(
+            key_for(identity, true),
+            key_for(moved, true),
+            "cropped rasters pin the position",
+        );
     }
 }
