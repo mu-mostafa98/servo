@@ -148,6 +148,7 @@ k12 = "0.5"
 keccak = "0.2"
 keyboard-types = { version = "0.8.3", features = ["serde", "webdriver"] }
 kurbo = { version = "0.13.1", features = ["euclid"] }
+lyon = { version = "1.0.19" }
 libc = "0.2"
 log = "0.4.32"
 mach2 = "0.7"
@@ -487,15 +488,15 @@ codegen-units = 1
 #
 # Or for Stylo:
 #
-# [patch."https://github.com/servo/stylo"]
-# selectors = { path = "../stylo/selectors" }
-# servo_arc = { path = "../stylo/servo_arc" }
-# stylo = { path = "../stylo/style" }
-# stylo_atoms = { path = "../stylo/stylo_atoms" }
-# stylo_dom = { path = "../stylo/stylo_dom" }
-# stylo_malloc_size_of = { path = "../stylo/malloc_size_of" }
-# stylo_static_prefs = { path = "../stylo/stylo_static_prefs" }
-# stylo_traits = { path = "../stylo/style_traits" }
+[patch."https://github.com/servo/stylo"]
+selectors = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
+servo_arc = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
+stylo = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
+stylo_atoms = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
+stylo_dom = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
+stylo_malloc_size_of = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
+stylo_static_prefs = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
+stylo_traits = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
 #
 # Or for another Git dependency:
 #
