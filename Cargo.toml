@@ -369,6 +369,7 @@ servo-media-streams = { version = "=0.8.0", path = "components/media/streams" }
 servo-media-traits = { version = "=0.8.0", path = "components/media/traits" }
 servo-media-webrtc = { version = "=0.8.0", path = "components/media/webrtc" }
 servo-tracing = { version = "=0.8.0", path = "components/servo_tracing" }
+servo-svg = { version = "=0.8.0", path = "components/svg" }
 servo-url = { version = "=0.8.0", path = "components/url" }
 servo-wakelock = { version = "=0.8.0", path = "components/wakelock" }
 servo-webvtt = { version = "=0.8.0", path = "components/webvtt" }
