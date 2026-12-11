@@ -997,6 +997,7 @@ impl ImageCache for ImageCacheImpl {
             bytes: data,
             id: None,
             cors_status: CorsStatus::Unsafe,
+            load_time: None,
             is_opaque: false,
             loop_count: None,
         };
