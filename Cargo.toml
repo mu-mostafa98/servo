@@ -488,16 +488,14 @@ codegen-units = 1
 # content-security-policy = { path = "../rust-content-security-policy" }
 #
 # Or for Stylo:
-#
-[patch."https://github.com/servo/stylo"]
-selectors = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
-servo_arc = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
-stylo = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
-stylo_atoms = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
-stylo_dom = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
-stylo_malloc_size_of = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
-stylo_static_prefs = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
-stylo_traits = { git = "https://github.com/mu-mostafa98/stylo", branch = "svg-engine" }
+selectors = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+servo_arc = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_atoms = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_dom = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_malloc_size_of = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_static_prefs = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_traits = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
 #
 # Or for another Git dependency:
 #

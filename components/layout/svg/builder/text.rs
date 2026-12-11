@@ -532,8 +532,8 @@ fn css_line_origin(
     }
     let computed = node.style(&context.style_context);
     let svg = computed.get_svg();
-    let x = svg.clone_x().resolve(CssLength::new(vw)).px();
-    let y = svg.clone_y().resolve(CssLength::new(vh)).px();
+    let x = svg.slow_clone_x().resolve(CssLength::new(vw)).px();
+    let y = svg.slow_clone_y().resolve(CssLength::new(vh)).px();
     Some((x, y))
 }
 

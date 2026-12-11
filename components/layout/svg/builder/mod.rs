@@ -527,7 +527,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
             return SvgColor::black();
         }
         let computed = node.style(&self.context.style_context);
-        crate::svg::style::absolute_to_svg_color(&computed.clone_color())
+        crate::svg::style::absolute_to_svg_color(&computed.slow_clone_color())
     }
 
     /// Resolve an external image URL to a raster image key + natural pixel

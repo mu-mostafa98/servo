@@ -344,7 +344,7 @@ pub(crate) fn build_style(
     let computed = stylo_resolved.then(|| node.style(&context.style_context));
     let computed_color = computed
         .as_ref()
-        .map(|computed| absolute_to_svg_color(&computed.clone_color()))
+        .map(|computed| absolute_to_svg_color(&computed.slow_clone_color()))
         .unwrap_or_else(SvgColor::black);
 
     // Effective `color` for `currentColor` resolution. Stylo already resolves

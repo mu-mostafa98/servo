@@ -1084,7 +1084,7 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
             spatial_id,
             clip_chain_id,
             clip_rect: clip,
-            flags: style.get_webrender_primitive_flags(),
+            flags: style.webrender_primitive_flags(),
             origin,
             raster_cache: Some(&*raster_cache as &dyn servo_svg::RasterCache),
         };

@@ -53,8 +53,8 @@ pub(super) fn build_image_tag(
         Some(cv) => {
             let svg = cv.get_svg();
             (
-                resolve_length_percentage(&svg.clone_x(), vw),
-                resolve_length_percentage(&svg.clone_y(), vh),
+                resolve_length_percentage(&svg.slow_clone_x(), vw),
+                resolve_length_percentage(&svg.slow_clone_y(), vh),
             )
         },
         None => (read_len("x", vw, 0.0), read_len("y", vh, 0.0)),

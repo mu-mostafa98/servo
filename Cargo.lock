@@ -418,7 +418,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -2612,7 +2612,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2801,6 +2801,12 @@ name = "float-cmp"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
+
+[[package]]
+name = "float_next_after"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8bf7cc16383c4b8d58b9905a8509f02926ce3058053c056376248d958c9df1e8"
 
 [[package]]
 name = "fnv"
@@ -3191,7 +3197,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5101,6 +5107,58 @@ dependencies = [
 ]
 
 [[package]]
+name = "lyon"
+version = "1.0.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd0578bdecb7d6d88987b8b2b1e3a4e2f81df9d0ece1078623324a567904e7b7"
+dependencies = [
+ "lyon_algorithms",
+ "lyon_tessellation",
+]
+
+[[package]]
+name = "lyon_algorithms"
+version = "1.0.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3a6b9d4e8b48acd531fbf1241ad9b270df6e60b6b92bdea1469f4f40899d805"
+dependencies = [
+ "lyon_path",
+ "num-traits",
+]
+
+[[package]]
+name = "lyon_geom"
+version = "1.0.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d82dd26aa4dc0b5b70b9115de59824842bcb43cf4a28e1b1e6d0ad148c93f93e"
+dependencies = [
+ "arrayvec",
+ "euclid",
+ "num-traits",
+]
+
+[[package]]
+name = "lyon_path"
+version = "1.0.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c463f9c428b7fc5ec885dcd39ce4aa61e29111d0e33483f6f98c74e89d8621e"
+dependencies = [
+ "lyon_geom",
+ "num-traits",
+]
+
+[[package]]
+name = "lyon_tessellation"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd4872650e70dc907dd4f7ebc449d7d657a0d2658e423b2e724970870bbbf75b"
+dependencies = [
+ "float_next_after",
+ "lyon_path",
+ "num-traits",
+]
+
+[[package]]
 name = "mach2"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6473,7 +6531,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7771,7 +7829,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7828,7 +7886,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -8015,8 +8073,7 @@ dependencies = [
 [[package]]
 name = "selectors"
 version = "0.42.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "284ac2879477575f13b22201f7e98aa33aacc765b790536808cf580fd79339f1"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "bitflags 2.13.2",
  "cssparser",
@@ -8782,6 +8839,7 @@ dependencies = [
  "data-url",
  "encoding_rs",
  "euclid",
+ "html5ever",
  "icu_casemap",
  "icu_locale_core",
  "icu_properties",
@@ -8814,6 +8872,7 @@ dependencies = [
  "servo-profile-traits",
  "servo-script",
  "servo-script-traits",
+ "servo-svg",
  "servo-tracing",
  "servo-url",
  "servo_arc",
@@ -8822,6 +8881,7 @@ dependencies = [
  "stylo",
  "stylo_atoms",
  "stylo_traits",
+ "svgtypes",
  "taffy",
  "tracing",
  "unicode-bidi",
@@ -9735,7 +9795,15 @@ dependencies = [
 name = "servo-svg"
 version = "0.8.0"
 dependencies = [
+ "euclid",
+ "kurbo",
+ "log",
+ "lyon",
+ "malloc_size_of_derive",
+ "servo-malloc-size-of",
  "svgtypes",
+ "vello_cpu 0.2.0",
+ "webrender_api",
 ]
 
 [[package]]
@@ -9918,8 +9986,7 @@ dependencies = [
 [[package]]
 name = "servo_arc"
 version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f121f129345b5201873a0e253f630413d750b9d799613e2873fb768e592c2a7"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "serde",
  "stable_deref_trait",
@@ -10419,8 +10486,7 @@ dependencies = [
 [[package]]
 name = "stylo"
 version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84fe6be1e185e318b93be8f1e025667c196584a9bc9d5b7aca34bba4a07fb488"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "app_units",
  "arrayvec",
@@ -10478,8 +10544,7 @@ dependencies = [
 [[package]]
 name = "stylo_atoms"
 version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf5f78e379ca000ebacf94d1eaa3ce4c72a1b14b0fd8c5547a6fb3fe0d767c62"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "string_cache",
  "string_cache_codegen",
@@ -10488,8 +10553,7 @@ dependencies = [
 [[package]]
 name = "stylo_derive"
 version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7fdb4416be784fd22b2bc3d1c7be82f6bb55e58af99b0e1e7e975b5575be8bb"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
@@ -10501,8 +10565,7 @@ dependencies = [
 [[package]]
 name = "stylo_dom"
 version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "137701caa61df2cbba072468a322b92729bb9e4838b5d6e3890360ea3e74a9e9"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "bitflags 2.13.2",
  "stylo_malloc_size_of",
@@ -10511,8 +10574,7 @@ dependencies = [
 [[package]]
 name = "stylo_malloc_size_of"
 version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1f70f5473f53bfd468197313daa6fc944cdef0fe39e03e5179c54e7b5d7f72a"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "app_units",
  "cssparser",
@@ -10531,8 +10593,7 @@ dependencies = [
 [[package]]
 name = "stylo_static_prefs"
 version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e06c605a1d428d159798ebfed3f81f3a145f1838872360ebb24ec6d85993fe1"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "toml 1.1.8+spec-1.1.0",
 ]
@@ -10540,8 +10601,7 @@ dependencies = [
 [[package]]
 name = "stylo_traits"
 version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bfa703936a384ea36c9257e9263021a37963e3f9aee51bc515fb331ee4dbfb1"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "app_units",
  "bitflags 2.13.2",
@@ -10716,7 +10776,7 @@ dependencies = [
  "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.5",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -10953,8 +11013,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 [[package]]
 name = "to_shmem"
 version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2124b7c691cfffe4c3607ba502b898076f4c281eb80c1aa633c40b1711a319c1"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "cssparser",
  "hashbrown 0.17.1",
@@ -10968,8 +11027,7 @@ dependencies = [
 [[package]]
 name = "to_shmem_derive"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41fef02c6bedb48041c2d9c9883cfd677afb3bc026435bf6828b74e9db30068d"
+source = "git+https://github.com/mu-mostafa98/stylo?branch=servo-svg-0.8.0-stylo-23#d25d7e4f81824635c2b807a534dd440e9d514311"
 dependencies = [
  "darling 0.20.11",
  "proc-macro2",
@@ -12308,7 +12366,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

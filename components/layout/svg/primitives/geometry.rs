@@ -79,15 +79,15 @@ fn parse_rect(
         Some(cv) => {
             let svg = cv.get_svg();
             (
-                resolve_length_percentage(&svg.clone_x(), vw),
-                resolve_length_percentage(&svg.clone_y(), vh),
-                match svg.clone_rx() {
+                resolve_length_percentage(&svg.slow_clone_x(), vw),
+                resolve_length_percentage(&svg.slow_clone_y(), vh),
+                match svg.slow_clone_rx() {
                     GenericLengthPercentageOrAuto::LengthPercentage(nn_lp) => {
                         resolve_radius(&nn_lp.0, w)
                     },
                     _ => None,
                 },
-                match svg.clone_ry() {
+                match svg.slow_clone_ry() {
                     GenericLengthPercentageOrAuto::LengthPercentage(nn_lp) => {
                         resolve_radius(&nn_lp.0, h)
                     },
@@ -124,7 +124,7 @@ fn parse_circle(
     let r = match computed {
         Some(cv) => cv
             .get_svg()
-            .clone_r()
+            .slow_clone_r()
             .0
             .to_length()
             .map(|l| l.px())
@@ -139,8 +139,8 @@ fn parse_circle(
         Some(cv) => {
             let svg = cv.get_svg();
             (
-                resolve_length_percentage(&svg.clone_cx(), vw),
-                resolve_length_percentage(&svg.clone_cy(), vh),
+                resolve_length_percentage(&svg.slow_clone_cx(), vw),
+                resolve_length_percentage(&svg.slow_clone_cy(), vh),
             )
         },
         None => (
@@ -168,14 +168,14 @@ fn parse_ellipse(
     // `auto` derives from the other. `None` carries the `auto`/negative case to
     // the renderer, which performs the derivation.
     let rx = match computed {
-        Some(cv) => match cv.get_svg().clone_rx() {
+        Some(cv) => match cv.get_svg().slow_clone_rx() {
             GenericLengthPercentageOrAuto::LengthPercentage(nn_lp) => resolve_radius(&nn_lp.0, vw),
             _ => None,
         },
         None => parse_radius("rx", get, fs, vw),
     };
     let ry = match computed {
-        Some(cv) => match cv.get_svg().clone_ry() {
+        Some(cv) => match cv.get_svg().slow_clone_ry() {
             GenericLengthPercentageOrAuto::LengthPercentage(nn_lp) => resolve_radius(&nn_lp.0, vh),
             _ => None,
         },
@@ -185,8 +185,8 @@ fn parse_ellipse(
         Some(cv) => {
             let svg = cv.get_svg();
             (
-                resolve_length_percentage(&svg.clone_cx(), vw),
-                resolve_length_percentage(&svg.clone_cy(), vh),
+                resolve_length_percentage(&svg.slow_clone_cx(), vw),
+                resolve_length_percentage(&svg.slow_clone_cy(), vh),
             )
         },
         None => (
@@ -236,7 +236,7 @@ fn parse_path(
     // `@keyframes`/WAAPI/transition on `d` take effect. Only unstyled nodes
     // fall back to the raw attribute.
     let d = match computed {
-        Some(cv) => match cv.get_svg().clone_d() {
+        Some(cv) => match cv.get_svg().slow_clone_d() {
             style::values::specified::DProperty::Path(data) => path_data_to_string(&data)?,
             style::values::specified::DProperty::None => return None,
         },
