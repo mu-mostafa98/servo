@@ -65,6 +65,10 @@ pub fn set(preferences: Preferences) {
         preferences.layout_css_ellipse_corners_enabled
     );
     stylo_static_prefs::set_pref!(
+        "layout.css.dominant-baseline.enabled",
+        preferences.layout_css_dominant_baseline_enabled
+    );
+    stylo_static_prefs::set_pref!(
         "layout.css.font-variations.enabled",
         preferences.layout_css_font_variations_enabled
     );
@@ -318,6 +322,7 @@ pub struct Preferences {
     pub layout_css_columns_enabled: bool,
     pub layout_css_container_queries_enabled: bool,
     pub layout_css_ellipse_corners_enabled: bool,
+    pub layout_css_dominant_baseline_enabled: bool,
     // feature: Variable fonts | #38800 | Web/CSS/Guides/Fonts/Variable_fonts
     pub layout_css_font_variations_enabled: bool,
     // feature: CSS writing modes | #2560 | Web/CSS/Guides/Writing_modes
@@ -577,6 +582,7 @@ impl Preferences {
             layout_css_columns_enabled: false,
             layout_css_container_queries_enabled: false,
             layout_css_ellipse_corners_enabled: false,
+            layout_css_dominant_baseline_enabled: true,
             layout_css_font_variations_enabled: false,
             layout_css_writing_mode_enabled: false,
             layout_style_sharing_cache_enabled: true,
