@@ -15,6 +15,10 @@ publish = false
 name = "servo_svg"
 path = "lib.rs"
 
+[features]
+default = []
+svg-skia = ["dep:skia-safe"]
+
 [dependencies]
 webrender_api = { workspace = true }
 euclid = { workspace = true }
@@ -25,6 +29,7 @@ malloc_size_of = { workspace = true }
 malloc_size_of_derive = { workspace = true }
 svgtypes = { workspace = true }
 vello_cpu = { workspace = true }
+skia-safe = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -17,6 +17,7 @@ doctest = false
 
 [features]
 tracing = ["dep:tracing"]
+svg-skia = ["servo-svg/svg-skia"]
 
 [dependencies]
 accesskit = { workspace = true }

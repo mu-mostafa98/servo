@@ -952,22 +952,22 @@ fn flatten_subpaths(path: &BezPath) -> Vec<Vec<KurboPoint>> {
 
 
 /// Raster placement/size for a shape, shared by rasterization and the cache-hit path (which must not rasterize but still needs the pixmap's position).
-struct RasterGeometry {
-    origin_x: f64,
-    origin_y: f64,
-    width: u16,
-    height: u16,
-    css_w: f32,
-    css_h: f32,
-    bbox: kurbo::Rect,
-    stroke_scale: f32,
+pub(crate) struct RasterGeometry {
+    pub(crate) origin_x: f64,
+    pub(crate) origin_y: f64,
+    pub(crate) width: u16,
+    pub(crate) height: u16,
+    pub(crate) css_w: f32,
+    pub(crate) css_h: f32,
+    pub(crate) bbox: kurbo::Rect,
+    pub(crate) stroke_scale: f32,
     /// Whether the pixmap was clamped to the sub-viewport.
-    cropped: bool,
+    pub(crate) cropped: bool,
 }
 
 /// Compute the transformed path plus its raster placement and size.
 #[allow(clippy::too_many_arguments)]
-fn raster_geometry(
+pub(crate) fn raster_geometry(
     bez: &BezPath,
     stroke: Option<&StrokeParams>,
     svg_origin: &LayoutPoint,
@@ -1140,7 +1140,7 @@ fn raster_content_key(
     .0
 }
 
-fn raster_content_keys(
+pub(crate) fn raster_content_keys(
     bez: &BezPath,
     fill: Option<&FillParams>,
     stroke: Option<&StrokeParams>,

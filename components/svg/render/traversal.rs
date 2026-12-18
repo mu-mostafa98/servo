@@ -25,6 +25,8 @@ use crate::render::effects::group::{rasterize_masked_group, rasterize_opacity_gr
 use crate::render::effects::mask::{MaskRaster, rasterize_mask};
 use crate::render::geometry::{ComplexClip, text_to_bez_path};
 use crate::render::renderer::path::rasterize_bez;
+#[cfg(feature = "svg-skia")]
+use crate::render::skia_backend;
 use crate::render::renderer::{
     Render, RenderContext, clip_chain_option, color_interpolation_of_style,
     non_scaling_stroke_style, transform,
@@ -735,6 +737,15 @@ fn draw_shape(
     let has_pattern = style_has_pattern(style, defs);
     // A raster mask must be multiplied into the content's alpha at raster time, so it forces the vello path (WebRender can't express it as a clip).
     let force_raster = alpha_mask.is_some() || complex_clips.iter().any(|clip| !clip.native);
+    // A path clip on a non-path shape cannot be expressed by WebRender 0.70's
+    // native clip chain, so the Skia backend handles path-like shapes and non-native clips.
+    #[cfg(feature = "svg-skia")]
+    let skia_raster = matches!(
+        shape,
+        crate::model::element::shape::Shape::Path(_) |
+            crate::model::element::shape::Shape::Polygon(_) |
+            crate::model::element::shape::Shape::Polyline(_)
+    ) || complex_clips.iter().any(|clip| !clip.native);
 
     // Convert the shape to a bez path once and reuse it between the raster pass and marker placement (both would otherwise re-derive it from `Shape`).
     let mut bez: Option<BezPath> = None;
@@ -778,6 +789,53 @@ fn draw_shape(
             if let Some(bez) = bez.as_ref() {
                 // The node transform (translate/scale/rotate/…) is applied to the path inside `rasterize_bez`; `raster_offset` carries only the viewBox translation ...
                 let raster_origin = raster_offset;
+                #[cfg(feature = "svg-skia")]
+                {
+                    if !(skia_raster &&
+                        skia_backend::rasterize_path_skia(
+                            bez,
+                            style.fill.as_ref(),
+                            style.stroke.as_ref(),
+                            style.opacity.get(),
+                            &raster_origin,
+                            viewbox_scale,
+                            device_scale,
+                            node_xform,
+                            non_scaling_stroke_style(style),
+                            clip_rect,
+                            complex_clips,
+                            wr,
+                            sink,
+                            alpha_mask,
+                            shape.path_length(),
+                            defs,
+                            color_interpolation_of_style(style),
+                            false,
+                        ))
+                    {
+                        rasterize_bez(
+                            bez,
+                            style.fill.as_ref(),
+                            style.stroke.as_ref(),
+                            style.opacity.get(),
+                            &raster_origin,
+                            viewbox_scale,
+                            device_scale,
+                            node_xform,
+                            non_scaling_stroke_style(style),
+                            clip_rect,
+                            complex_clips,
+                            wr,
+                            sink,
+                            alpha_mask,
+                            shape.path_length(),
+                            defs,
+                            color_interpolation_of_style(style),
+                            false,
+                        );
+                    }
+                }
+                #[cfg(not(feature = "svg-skia"))]
                 rasterize_bez(
                     bez,
                     style.fill.as_ref(),
@@ -1072,6 +1130,14 @@ fn emit_markers(
     };
     let n = vertices.len();
 
+    #[cfg(feature = "svg-skia")]
+    let use_skia = matches!(
+        shape,
+        crate::model::element::shape::Shape::Path(_) |
+            crate::model::element::shape::Shape::Polygon(_) |
+            crate::model::element::shape::Shape::Polyline(_)
+    );
+
     let stroke_width = style.stroke.as_ref().map(|s| s.width.get()).unwrap_or(1.0);
 
     if let Some(def) = refs.start.as_ref().and_then(|m| m.resolve(&defs.markers)) {
@@ -1079,6 +1145,8 @@ fn emit_markers(
         let (nx, ny) = vertices[1];
         emit_marker(
             def,
+            #[cfg(feature = "svg-skia")]
+            use_skia,
             x,
             y,
             nx - x,
@@ -1107,6 +1175,8 @@ fn emit_markers(
             let (sine, cosine) = angle.sin_cos();
             emit_marker(
                 def,
+                #[cfg(feature = "svg-skia")]
+                use_skia,
                 x,
                 y,
                 cosine,
@@ -1129,6 +1199,8 @@ fn emit_markers(
         let (px, py) = vertices[n - 2];
         emit_marker(
             def,
+            #[cfg(feature = "svg-skia")]
+            use_skia,
             x,
             y,
             x - px,
@@ -1151,6 +1223,8 @@ fn emit_markers(
 #[allow(clippy::too_many_arguments)]
 fn emit_marker(
     def: &MarkerDef,
+    #[cfg(feature = "svg-skia")]
+    use_skia: bool,
     x: f32,
     y: f32,
     tangent_x: f32,
@@ -1205,6 +1279,31 @@ fn emit_marker(
         let Some(bez) = m_shape.to_bez_path() else {
             return;
         };
+        #[cfg(feature = "svg-skia")]
+        if use_skia &&
+            skia_backend::rasterize_path_skia(
+                &bez,
+                m_style.fill.as_ref(),
+                m_style.stroke.as_ref(),
+                m_style.opacity.get(),
+                &raster_offset,
+                viewbox_scale,
+                device_scale,
+                full_xform,
+                non_scaling_stroke_style(m_style),
+                clip_rect,
+                &[],
+                wr,
+                sink,
+                None,
+                m_shape.path_length(),
+                defs,
+                color_interpolation_of_style(m_style),
+                false,
+            )
+        {
+            return;
+        }
         rasterize_bez(
             &bez,
             m_style.fill.as_ref(),

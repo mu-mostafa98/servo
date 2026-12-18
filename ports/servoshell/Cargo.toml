@@ -46,6 +46,8 @@ default_base = [
     "multiprocess",
     "js_jit",
 ]
+# Compile the Skia raster backend into servo-svg (off by default).
+svg-skia = ["servo/svg-skia"]
 # Enable jemalloc on platforms that support it (not OHOS and not Windows).
 jemalloc = ["servo-allocator/use-jemalloc"]
 # Default web features should be kept in sync with the list in servo/Cargo.toml.
