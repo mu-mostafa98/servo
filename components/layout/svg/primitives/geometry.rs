@@ -26,7 +26,6 @@ use crate::svg::primitives::attrs::{get_attr, parse_length_resolved, parse_point
 
 const SVG_DEFAULT_FONT_SIZE: f32 = 16.0;
 
-// ======================= Public API =======================
 
 /// Build a [`Shape`] from a DOM element using computed values when available.
 ///
@@ -60,7 +59,6 @@ pub(crate) fn build_shape(
     }
 }
 
-// ======================= Shape Parsers =======================
 
 fn parse_rect(
     _element: &ServoLayoutElement,
@@ -299,7 +297,6 @@ pub(crate) fn bez_to_path_data(bez: &kurbo::BezPath) -> PathData {
     PathData { commands }
 }
 
-// ======================= Helpers =======================
 
 /// Convert a [`LengthPercentage`] to a pixel value, resolving percentages
 /// against `reference`.

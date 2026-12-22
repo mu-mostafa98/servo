@@ -23,7 +23,6 @@ use crate::model::document::{ClipPathDef, DefRef, FilterDef, MaskDef};
 use crate::model::units::Opacity;
 use malloc_size_of_derive::MallocSizeOf;
 
-// ======================= Visibility & Display =======================
 
 /// Element visibility.
 #[allow(dead_code)]
@@ -42,7 +41,6 @@ pub enum Display {
     None,
 }
 
-// ======================= Rendering Hints =======================
 
 /// Rendering hints for SVG elements.
 #[derive(Debug, Clone, MallocSizeOf)]
@@ -157,7 +155,6 @@ pub enum ImageRendering {
     OptimizeQuality,
 }
 
-// ======================= Node Style =======================
 
 /// Combined fill + stroke styling for an SVG render node.
 ///
@@ -282,7 +279,6 @@ impl Default for NodeStyle {
     }
 }
 
-// ======================= Convenience Methods =======================
 
 impl NodeStyle {
     /// Whether the element is visible (per the SVG `visibility` property).

@@ -34,7 +34,6 @@ use crate::render::renderer::{
     non_scaling_stroke_style, transform,
 };
 
-// ======================= Public Entry Point =======================
 
 /// Render an entire SVG tree into a WebRender display list.
 ///
@@ -112,7 +111,6 @@ struct ViewboxTransform {
     min_y: f32,
 }
 
-// ======================= Viewport Setup =======================
 
 /// Build a clip chain that confines rendering to the SVG viewport bounds.
 /// Skipped when the SVG element has `overflow: visible`.
@@ -182,7 +180,6 @@ fn push_viewbox_frame(
     )
 }
 
-// ======================= Bundled Parameter Structs =======================
 
 /// Bundled effect parameters — reduces argument count for `emit_shape`.
 struct EffectParams<'a> {
@@ -204,7 +201,6 @@ enum ResolvedMask {
     Empty,
 }
 
-// ======================= Tree Traversal =======================
 
 /// Render a single node and recurse into its children.
 ///
@@ -236,7 +232,6 @@ fn render_node(
         return;
     }
 
-    // Step 1 — Apply transforms.
     let (mut cur_origin, mut cur_spatial_id, mut pushed_count, accumulated_scale) =
         apply_node_transforms(node, svg_origin, spatial_id, parent_scale, wr);
 
@@ -272,7 +267,6 @@ fn render_node(
             let sub_clip = LayoutRect::from_origin_and_size(clip_origin, clip_size);
             clip_rect = match clip_rect {
                 Some(existing) => Some(existing.intersection(&sub_clip).unwrap_or_else(|| {
-                    // Non-overlapping viewports: clip everything (zero-size).
                     LayoutRect::from_origin_and_size(existing.min, LayoutSize::new(0.0, 0.0))
                 })),
                 None => Some(sub_clip),
@@ -337,7 +331,6 @@ fn render_node(
         cur_viewbox_scale = (cur_viewbox_scale.0 * sx, cur_viewbox_scale.1 * sy);
     }
 
-    // Step 3 — Resolve effects (clip-path, mask, filter).
     let ResolvedEffects {
         clip_chain,
         mask,
@@ -498,7 +491,6 @@ fn render_node(
         }
     }
 
-    // Step 6 — Pop transform reference frames.
     for _ in 0..pushed_count {
         wr.pop_reference_frame();
     }
@@ -615,7 +607,6 @@ fn resolve_node_mask(
     Some(ResolvedMask::Empty)
 }
 
-// ======================= Transforms =======================
 
 /// Apply all [`TransformOp`]s on a node, pushing WebRender reference frames.
 ///
@@ -644,7 +635,6 @@ fn apply_node_transforms(
     (cur_origin, cur_spatial_id, pushed_count, accumulated_scale)
 }
 
-// ======================= Shape Rendering =======================
 
 /// Dispatch rendering to the correct path based on the node's [`SvgTag`].
 fn emit_element(
@@ -995,7 +985,6 @@ fn emit_native_gradients(
 ) -> bool {
     use crate::model::style::paint_servers::PaintServer;
 
-    // Only bounded shapes (rect/circle/ellipse) can be clipped natively.
     let Some(rect) = shape.to_rect() else {
         return false;
     };
@@ -1048,7 +1037,6 @@ fn emit_native_gradients(
     }
 
     if let Some(stroke) = &style.stroke {
-        // Native gradient strokes can't express dash arrays.
         if stroke.dash_array.as_ref().is_some_and(|d| !d.is_empty()) {
             return false;
         }
@@ -1171,7 +1159,6 @@ fn is_native_solid_shape(
     }
 }
 
-// ======================= Marker Rendering =======================
 
 /// Compute the vertices of a marker-bearing shape (`line`/`polyline`/`polygon`/
 /// `path`), in the shape's local coordinate space. Returns `None` for shapes
@@ -1361,7 +1348,6 @@ fn emit_marker(
             .then(&rotation_matrix(angle))
             .then(&Transform2D::<f32, (), ()>::translation(x, y));
 
-    // Compose with the shape's accumulated node transform.
     let full_xform = marker_local.then(&node_xform);
 
     def.root.for_each_shape_leaf(&mut |m_shape, m_style| {
@@ -1402,7 +1388,6 @@ fn tangent_angle_deg(dx: f32, dy: f32) -> f32 {
 /// Angle (degrees) bisecting the incoming and outgoing segment directions.
 fn bisecting_angle_deg(in_angle: f32, out_angle: f32) -> f32 {
     let mut in_angle = in_angle;
-    // Keep the two angles continuous (avoid wrapping artifacts at ±180°).
     let diff = in_angle - out_angle;
     if diff > 180.0 || diff <= -180.0 {
         in_angle += 360.0;
@@ -1439,7 +1424,6 @@ fn push_filter_context(
     true
 }
 
-// ======================= Non-Geometric Rendering =======================
 
 /// WebRender's glyph-rasterization limit (`wr_glyph_rasterizer::FONT_SIZE_LIMIT`).
 /// `push_text` rasterizes any glyph whose device font size exceeds this at
@@ -1470,7 +1454,6 @@ fn emit_leaf<T: crate::render::renderer::Render>(
         return;
     }
 
-    // Apply filter stacking context if filter ops are present.
     let pushed_filter = push_filter_context(params.filter_ops, cur_spatial_id, clip_chain_id, wr);
 
     // Text is rasterized through its glyph outlines (the vello CPU path) in two
@@ -1587,7 +1570,6 @@ fn emit_leaf<T: crate::render::renderer::Render>(
     }
 }
 
-// ======================= Child Traversal =======================
 
 /// Recurse into a node's children, skipping `<defs>` containers.
 #[allow(clippy::too_many_arguments)]
@@ -1639,7 +1621,6 @@ fn recurse_children(
     }
 }
 
-// ======================= ViewBox Math =======================
 
 /// Compute the viewBox → viewport scale and translation.
 /// Returns `(scale_x, scale_y, offset_x, offset_y)`.

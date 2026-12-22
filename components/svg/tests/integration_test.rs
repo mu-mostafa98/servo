@@ -58,7 +58,6 @@ fn rect_with_radius() {
 
 #[test]
 fn rect_rx_inherits_ry_and_vice_versa() {
-    // rx only: ry = rx
     let r = Rectangle {
         x: Length::new(0.0),
         y: Length::new(0.0),
@@ -69,7 +68,6 @@ fn rect_rx_inherits_ry_and_vice_versa() {
         path_length: None,
     };
     assert_eq!(r.rx, Some(Length::new(10.0)));
-    // ry only: rx = ry
     let r2 = Rectangle {
         x: Length::new(0.0),
         y: Length::new(0.0),
@@ -216,7 +214,6 @@ fn shape_enum_all_variants_constructible() {
         y2: Length::new(10.0),
         path_length: None,
     });
-    // Text and Image are in SvgTag, not Shape
     let _text_tag = SvgTag::Text(TextSpan {
         text: "Hi".into(),
         x: vec![10.0],
@@ -305,7 +302,7 @@ fn text_span_advance_offset_positions_runs() {
     // Two runs on one line: the second begins where the first ends.
     // With no glyphs shaped, total_advance falls back to 8px/char.
     let first = TextSpan {
-        text: "Red".into(), // 3 chars → 24px fallback advance
+        text: "Red".into(),
         x: vec![10.0],
         y: vec![80.0],
         dx: vec![],
@@ -323,7 +320,7 @@ fn text_span_advance_offset_positions_runs() {
         glyph_hscale: 1.0,
     };
     let second = TextSpan {
-        text: " Blue".into(), // 5 chars
+        text: " Blue".into(),
         x: vec![10.0],
         y: vec![80.0],
         dx: vec![],
@@ -340,7 +337,6 @@ fn text_span_advance_offset_positions_runs() {
         length_adjust: LengthAdjust::Spacing,
         glyph_hscale: 1.0,
     };
-    // The second run's pen position is the first run's x + its advance.
     assert_eq!(first.total_advance(), 24.0);
     assert_eq!(second.advance_offset, 24.0);
 }
@@ -678,7 +674,6 @@ fn gradient_units_both_variants() {
 
 #[test]
 fn linear_gradient_default_x2() {
-    // When x2 not specified in objectBoundingBox, defaults to 100%
     let lg = LinearGradient {
         id: "g".into(),
         href: None,
@@ -1062,9 +1057,7 @@ fn color_interpolation_linear_rgb_gradient_math() {
         },
     ];
 
-    // sRGB midpoint
     let srgb_mid = servo_svg::color_at_t_with_space(&stops, 0.5, ColorInterpolation::Srgb);
-    // Linear RGB midpoint
     let linear_mid = servo_svg::color_at_t_with_space(&stops, 0.5, ColorInterpolation::LinearRGB);
 
     // Linear RGB midpoint should be perceptually different from sRGB.

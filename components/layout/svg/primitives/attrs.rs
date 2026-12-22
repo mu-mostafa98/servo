@@ -21,7 +21,6 @@ use web_atoms::ns;
 
 use crate::svg::limits::MAX_POINTS;
 
-// ======================= Attribute access =======================
 
 /// Read an attribute from an SVG DOM element as an owned string.
 pub(crate) fn get_attr(element: &ServoLayoutElement, attr: &str) -> Option<String> {
@@ -127,24 +126,17 @@ pub(crate) fn is_unknown_svg_element(element: &ServoLayoutElement, tag: &str) ->
 fn is_non_rendering_svg_element(tag: &str) -> bool {
     matches!(
         tag,
-        // Document metadata / scripting.
         "title" | "desc" | "metadata" | "style" | "script"
-        // Paint servers.
         | "linearGradient" | "radialGradient" | "pattern" | "solidColor" | "hatch"
         | "meshgradient" | "meshrow" | "meshpatch" | "stop"
-        // Effects / reusable definitions.
         | "clipPath" | "mask" | "filter" | "marker"
-        // Animation.
         | "animate" | "animateColor" | "animateMotion" | "animateTransform" | "set"
         | "discard" | "mpath"
-        // Embedded / foreign media.
         | "audio" | "video" | "foreignObject"
-        // Font machinery and text-structural references.
         | "font" | "font-face" | "glyph" | "missing-glyph" | "hkern" | "vkern"
         | "font-face-src" | "font-face-uri" | "font-face-format" | "font-face-name"
         | "altGlyph" | "altGlyphDef" | "altGlyphItem" | "glyphRef"
         | "tref"
-        // Misc.
         | "view" | "cursor" | "color-profile"
     )
 }
@@ -173,7 +165,6 @@ pub(crate) fn parse_inline_style_prop(style_value: &str, prop_name: &str) -> Opt
     None
 }
 
-// ======================= Length & points =======================
 
 /// The SVG initial font size (CSS `medium`), used to resolve `em`/`ex` units
 /// when no computed font size is available — e.g. presentation attributes and
@@ -202,17 +193,14 @@ pub(crate) fn parse_length(
 fn to_px(len: SvgLength, font_size: f32) -> f32 {
     let n = len.number as f32;
     match len.unit {
-        // Absolute units
         svgtypes::LengthUnit::None | svgtypes::LengthUnit::Px => n,
         svgtypes::LengthUnit::In => n * 96.0,
         svgtypes::LengthUnit::Cm => n * 96.0 / 2.54,
         svgtypes::LengthUnit::Mm => n * 96.0 / 25.4,
         svgtypes::LengthUnit::Pt => n * 96.0 / 72.0,
         svgtypes::LengthUnit::Pc => n * 96.0 / 6.0,
-        // Font-relative units
         svgtypes::LengthUnit::Em => n * font_size,
         svgtypes::LengthUnit::Ex => n * font_size * 0.5,
-        // Percent — returned as-is (caller resolves against reference).
         svgtypes::LengthUnit::Percent => n,
     }
 }
@@ -304,7 +292,6 @@ pub(crate) fn parse_points(get_attr: &dyn Fn(&str) -> Option<String>) -> Vec<Poi
         .collect()
 }
 
-// ======================= Tests =======================
 
 #[cfg(test)]
 mod tests {
@@ -351,21 +338,18 @@ mod tests {
 
     #[test]
     fn parse_length_with_em() {
-        // 2em at default 16px = 32px
         let result = parse_length("x", &|_| Some("2em".to_owned()), 16.0);
         assert_eq!(result.unwrap(), 32.0);
     }
 
     #[test]
     fn parse_length_with_ex() {
-        // 3ex at default 16px = 3 * 16 * 0.5 = 24px
         let result = parse_length("x", &|_| Some("3ex".to_owned()), 16.0);
         assert_eq!(result.unwrap(), 24.0);
     }
 
     #[test]
     fn parse_length_with_cm() {
-        // 5cm = 5 * 96/2.54 px
         let result = parse_length("width", &|_| Some("5cm".to_owned()), FS);
         let expected = 5.0 * 96.0 / 2.54;
         assert!((result.unwrap() - expected).abs() < 0.01);
@@ -373,21 +357,18 @@ mod tests {
 
     #[test]
     fn parse_length_with_font_size_override() {
-        // 2em at 20px = 40px
         let result = parse_length("x", &|_| Some("2em".to_owned()), 20.0);
         assert_eq!(result.unwrap(), 40.0);
     }
 
     #[test]
     fn parse_length_with_in() {
-        // 1in = 96px
         let result = parse_length("width", &|_| Some("1in".to_owned()), FS);
         assert_eq!(result.unwrap(), 96.0);
     }
 
     #[test]
     fn parse_length_with_pt() {
-        // 12pt = 12 * 96/72 = 16px
         let result = parse_length("width", &|_| Some("12pt".to_owned()), FS);
         assert!((result.unwrap() - 16.0).abs() < 0.01);
     }
@@ -418,7 +399,6 @@ mod tests {
 
     #[test]
     fn parse_points_single_pair() {
-        // A single coordinate pair is valid but renders nothing (SVG 2).
         let pts = parse_points(&|_| Some("10,20".to_owned()));
         assert_eq!(pts.len(), 1);
     }
@@ -437,19 +417,16 @@ mod tests {
 
     #[test]
     fn parse_length_value_percent_resolves() {
-        // 25% of a 200px reference = 50px.
         assert_eq!(parse_length_value("25%", FS, 200.0), Some(50.0));
     }
 
     #[test]
     fn parse_length_value_absolute_units() {
-        // 1in = 96px.
         assert_eq!(parse_length_value("1in", FS, 0.0), Some(96.0));
     }
 
     #[test]
     fn parse_length_value_invalid_is_none() {
-        // `auto` and garbage are not lengths.
         assert_eq!(parse_length_value("auto", FS, 100.0), None);
         assert_eq!(parse_length_value("nonsense", FS, 100.0), None);
     }

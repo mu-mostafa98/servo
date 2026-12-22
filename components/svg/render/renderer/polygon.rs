@@ -19,7 +19,6 @@ use crate::render::renderer::{Render, RenderContext, color_interpolation, non_sc
 /// - `native_rendering` (pattern content): WebRender primitives.
 impl Render for Polygon {
     fn render(&self, ctx: &mut RenderContext) {
-        // Model points are f32; the native/bez pipeline works in kurbo f64.
         let points: Vec<KurboPoint> = self
             .points
             .iter()
@@ -31,7 +30,6 @@ impl Render for Polygon {
         }
 
         if ctx.native_rendering {
-            // Close the point list and delegate to Polyline's native path.
             let mut closed_points = points.clone();
             if let Some(first) = points.first() {
                 closed_points.push(*first);

@@ -92,7 +92,6 @@ pub enum Container {
     Text,
 }
 
-// ======================= Visitor Pattern =======================
 
 /// Traversal decision for the visitor pattern.
 #[derive(Debug, Clone, Copy, PartialEq)]

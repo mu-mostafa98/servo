@@ -115,7 +115,6 @@ fn parse_orient(s: &str) -> MarkerOrient {
         "auto" => MarkerOrient::Auto,
         "auto-start-reverse" => MarkerOrient::AutoStartReverse,
         _ => {
-            // Extract the leading numeric part, e.g. "45" from "45deg".
             let digits: String = s
                 .chars()
                 .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-')

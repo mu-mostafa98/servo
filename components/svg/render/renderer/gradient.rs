@@ -20,7 +20,6 @@ use crate::render::renderer::{
     RenderContext, ZERO_LENGTH_EPSILON, color_interpolation, shape_rendering_value, to_colorf,
 };
 
-// ======================= Shared color math =======================
 
 /// Linearly interpolate between two colors in sRGB space.
 pub(crate) fn lerp_color(a: &ColorF, b: &ColorF, t: f32) -> ColorF {
@@ -211,7 +210,6 @@ pub(crate) fn normalized_diagonal(w: f32, h: f32) -> f32 {
     ((w * w + h * h) / 2.0).sqrt()
 }
 
-// ======================= Strategy trait =======================
 
 /// Strategy for computing the parametric position `t` at a pixel `(x, y)`
 /// during gradient rendering.
@@ -225,7 +223,6 @@ trait GradientStrategy {
     fn compute_t(&self, x: f32, y: f32, bw: f32, bh: f32) -> f32;
 }
 
-// ======================= Shared render loop =======================
 
 /// Fill `bounds` with a gradient using the given strategy.
 fn render_gradient(
@@ -271,7 +268,6 @@ fn apply_color_rendering_scale(base: f32, ctx: &RenderContext) -> f32 {
     }
 }
 
-// ======================= Linear strategy =======================
 
 struct LinearStrategy<'a> {
     stops: &'a [GradientStop],
@@ -314,7 +310,6 @@ impl GradientStrategy for LinearStrategy<'_> {
     }
 }
 
-// ======================= Radial strategy =======================
 
 struct RadialStrategy<'a> {
     stops: &'a [GradientStop],
@@ -361,7 +356,6 @@ impl GradientStrategy for RadialStrategy<'_> {
         }
     }
 }
-// ======================= Public API =======================
 
 /// Build the affine matrix for a gradient's `gradientTransform` op list.
 /// SVG positive angle = CW rotation (y-down coords).
@@ -379,7 +373,6 @@ fn gradient_transform_matrix(ops: &[TransformOp]) -> euclid::Transform2D<f32, ()
             TransformOp::Rotate(a, cx, cy) => {
                 let rad = a.to_radians();
                 let (s, c) = rad.sin_cos();
-                // CW in SVG y-down coords: [c, s; -s, c]
                 let r: Transform2D<f32, (), ()> = Transform2D::new(c, s, -s, c, 0.0, 0.0);
                 m = m
                     .then(&Transform2D::translation(-*cx, -*cy))
@@ -478,7 +471,6 @@ pub(crate) fn resolve_color_interpolation(
     }
 }
 
-// ======================= Native gradient resolution =======================
 
 /// Map an SVG spread method to a WebRender `ExtendMode`, or `None` for
 /// `reflect` (which WebRender cannot express natively).
@@ -1037,7 +1029,6 @@ fn render_radial(
     );
 }
 
-// ======================= Helpers =======================
 
 /// Draw a single cell at (x,y) with the given color.
 fn draw_cell(

@@ -118,7 +118,6 @@ fn hit_test_node(
         }
     }
 
-    // The element itself.
     let pointer_events = node.style.pointer_events;
     if pointer_events == PointerEvents::None {
         return None;
@@ -139,7 +138,6 @@ fn hit_test_node(
 /// Map `point` from the node's parent space into its own local space
 /// (transforms, then a nested `<svg>` viewport when present).
 fn local_point(node: &SvgNode, point: Point2D<f32, ()>) -> Option<Point2D<f32, ()>> {
-    // Node's own transforms: point (parent space) → node local space.
     let local = compute_transform_matrix(&node.transforms)
         .inverse()?
         .transform_point(point);
@@ -169,7 +167,6 @@ fn local_point(node: &SvgNode, point: Point2D<f32, ()>) -> Option<Point2D<f32, (
     })
 }
 
-// ======================= Per-kind hit tests =======================
 
 /// Whether a shape is hit at `local` under `pointer_events`.
 fn shape_hit(
@@ -284,7 +281,6 @@ fn container_hit(
     }
     let point = kurbo::Point::new(local.x as f64, local.y as f64);
     let bounds = local_bounds(node).or_else(|| {
-        // An empty nested `<svg>` still has a viewport box.
         let viewport = node.viewport.as_ref()?;
         Some(match &viewport.viewport.view_box {
             Some(view_box) => kurbo::Rect::new(
@@ -304,7 +300,6 @@ fn container_hit(
     bounds.is_some_and(|bounds| bounds.contains(point))
 }
 
-// ======================= Geometry helpers =======================
 
 /// Whether `point` lies inside `bez`'s fill area under `rule`.
 ///
@@ -519,7 +514,6 @@ fn text_hit_box(span: &TextSpan) -> Option<kurbo::Rect> {
     bounds
 }
 
-// ======================= Clip-path hit testing =======================
 
 /// Whether `local` survives the node's `clip-path` (URL reference or CSS basic
 /// shape). An empty or missing clip geometry clips everything away, matching
@@ -565,7 +559,6 @@ fn clip_def_contains(
     bbox: Option<LayoutRect>,
     clip_paths: &HashMap<String, Arc<ClipPathDef>>,
 ) -> bool {
-    // A `clip-path` on the `<clipPath>` element intersects with this clip.
     if let Some(nested) = clip_def
         .clip_path
         .as_ref()
@@ -594,7 +587,6 @@ fn clip_def_contains(
         }
     });
 
-    // An empty clip path clips everything away.
     has_geometry && hit
 }
 
@@ -859,7 +851,6 @@ mod tests {
 
     #[test]
     fn clip_path_clips_hit_testing() {
-        // A rect clipped by a clipPath containing only its left half.
         let clip_rect = shape_node(rect(), fill_style());
         let clip_def = ClipPathDef {
             root: SvgNode {
@@ -894,7 +885,6 @@ mod tests {
         assert_eq!(hit(&n, 75.0, 50.0), None, "clipped away");
     }
 
-    // ---- Complex shapes: polygon / polyline / path ----
 
     fn triangle() -> Shape {
         Shape::Polygon(Polygon {
@@ -967,13 +957,11 @@ mod tests {
 
     #[test]
     fn path_hole_depends_on_the_fill_rule() {
-        // Between the outer square and the hole: always painted.
         for rule in [FillRule::NonZero, FillRule::EvenOdd] {
             let n = shape_node(square_with_hole(), fill_style_with_rule(rule));
             assert_eq!(hit(&n, 10.0, 50.0), HIT, "ring area is filled ({rule:?})");
         }
 
-        // Inside the hole: `evenodd` leaves it empty, `nonzero` fills it.
         let even_odd = shape_node(square_with_hole(), fill_style_with_rule(FillRule::EvenOdd));
         assert_eq!(hit(&even_odd, 50.0, 50.0), None, "evenodd hole");
         let non_zero = shape_node(square_with_hole(), fill_style_with_rule(FillRule::NonZero));

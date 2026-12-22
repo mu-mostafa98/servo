@@ -34,7 +34,6 @@ use crate::render::renderer::{
 };
 use crate::render::tessellator::{FillStyle, tessellate_contours, tessellate_polygon};
 
-// ======================= Dash Interval Decomposition =======================
 
 /// Decompose a line segment of length `seg_len` into dash/gap intervals
 /// based on the SVG `stroke-dasharray` and `stroke-dashoffset`.
@@ -58,16 +57,14 @@ pub(crate) fn dash_intervals(
         return vec![(0.0, 1.0)];
     }
 
-    // Normalise offset into [0, pattern_len).
     let offset = ((dash_offset % pattern_len) + pattern_len) % pattern_len;
 
     let mut intervals = Vec::new();
-    let mut pos = 0.0; // distance consumed along the segment
-    let mut pi: usize = 0; // index into dash_array
-    let mut seg_rem = dash_array[0]; // remaining length in current array entry
-    let mut is_dash = true; // index 0 is a dash (even = dash, odd = gap)
+    let mut pos = 0.0;
+    let mut pi: usize = 0;
+    let mut seg_rem = dash_array[0];
+    let mut is_dash = true;
 
-    // Advance past the offset so we start at the right pattern position.
     let mut o = offset;
     while o > 0.0 {
         if o < seg_rem {
@@ -81,7 +78,6 @@ pub(crate) fn dash_intervals(
         }
     }
 
-    // Walk the segment and record dash intervals.
     while pos < seg_len - 1e-6 {
         let remaining = seg_len - pos;
         let consume = remaining.min(seg_rem);
@@ -108,7 +104,6 @@ pub(crate) fn dash_intervals(
     intervals
 }
 
-// ======================= Zero-length subpath =======================
 
 /// Render the dot that a zero-length subpath is stroked with when the line
 /// cap is `round` or `square` (SVG 1.1 §11.4).
@@ -229,7 +224,6 @@ fn stroke_zero_length_dot_crisp(
     tessellate_contours(&[&outline], FillRule::NonZero, &fill, ctx);
 }
 
-// ======================= Shared line-segment stroke =======================
 
 /// Render a single line segment as a rotated rect filled with the stroke color
 /// or gradient. Handles both solid-color and gradient paint servers.
@@ -340,7 +334,6 @@ pub(crate) fn stroke_line_segment(x1: f32, y1: f32, x2: f32, y2: f32, ctx: &mut 
             ctx.wr.pop_reference_frame();
             return;
         }
-        // Gradient stroke (no dashes) — fill full rotated rect.
         fill_gradient_stroke(
             def.as_ref(),
             -len / 2.0,
@@ -372,7 +365,6 @@ fn fill_gradient_stroke(
         LayoutPoint::new(start_x, -half_w),
         LayoutSize::new(rect_len, stroke_width),
     );
-    // Extend bounds for square/round caps.
     if stroke.line_cap != LineCap::Butt {
         let ext = half_w;
         grad_bounds = LayoutRect::from_origin_and_size(
@@ -380,7 +372,6 @@ fn fill_gradient_stroke(
             LayoutSize::new(rect_len + 2.0 * ext, stroke_width),
         );
     }
-    // Build rounded-rect clip for round caps.
     let round_chain = if stroke.line_cap == LineCap::Round {
         let radii = BorderRadius {
             top_left: LayoutSize::new(half_w, half_w),
@@ -465,7 +456,6 @@ fn emit_rotated_rects_for_segment(
         }
         return;
     }
-    // No dashes or empty array — full segment.
     let full_bounds = LayoutRect::from_origin_and_size(
         LayoutPoint::new(-len / 2.0, -half_w),
         LayoutSize::new(len, stroke_width),
@@ -535,7 +525,6 @@ fn draw_capped_rect(
     }
 }
 
-// ======================= Centered stroke geometry =======================
 
 /// Inflate a rect by `dx` horizontally and `dy` vertically, keeping its centre.
 fn inflate_rect(bounds: LayoutRect, dx: f32, dy: f32) -> LayoutRect {
@@ -591,7 +580,6 @@ fn deflate_radii(radii: BorderRadius, dx: f32, dy: f32) -> BorderRadius {
     }
 }
 
-// ======================= Rect stroke =======================
 
 /// Stroke an axis-aligned rectangle using the current style's stroke properties.
 ///
@@ -605,7 +593,6 @@ pub(crate) fn stroke_rect(
     let Some(stroke) = &ctx.style.stroke else {
         return;
     };
-    // A zero-width stroke paints nothing (SVG 2 stroke-width semantics).
     if stroke.width.get() <= 0.0 {
         return;
     }
@@ -728,7 +715,6 @@ pub(crate) fn stroke_rect(
         // stroke width).
         let inner_radii = radii.map(|r| deflate_radii(r, half_x, half_y));
 
-        // Outer outline clip (Clip) — the gradient is confined to the shape.
         let outer_clip = if let Some(r) = outer_radii {
             let clip_id = ctx.wr.define_clip_rounded_rect(
                 ctx.spatial_id,
@@ -792,7 +778,6 @@ pub(crate) fn stroke_rect(
     }
 }
 
-// ======================= Polyline stroke =======================
 
 /// Stroke an open or closed polyline by decomposing it into individual
 /// line segments.
@@ -824,7 +809,6 @@ pub(crate) fn stroke_polyline(pts: &[LyonPoint], ctx: &mut RenderContext) {
         return stroke_polyline_gradient(pts, ctx, adjusted_width, def.as_ref());
     }
 
-    // Solid color stroke — original per-segment approach.
     let stroke_style = NodeStyle {
         visibility: Visibility::Visible,
         display: Display::Inline,
@@ -977,7 +961,6 @@ fn stroke_join_wedge(
     if cross.abs() < 1e-6 {
         return None;
     }
-    // The outer (convex) side normal of a direction `d` is `sign(cross) * (d.y, -d.x)`.
     let s = if cross > 0.0 { 1.0 } else { -1.0 };
     let (n1x, n1y) = (s * d_iny, -s * d_inx);
     let (n2x, n2y) = (s * d_outy, -s * d_outx);
@@ -999,7 +982,6 @@ fn stroke_join_wedge(
         LineJoin::Round | LineJoin::Arcs => {
             let ang1 = n1y.atan2(n1x);
             let ang2 = n2y.atan2(n2x);
-            // Sweep from `ang1` to `ang2` along the short outer arc.
             let mut sweep = ang2 - ang1;
             while sweep > std::f32::consts::PI {
                 sweep -= std::f32::consts::TAU;
@@ -1058,7 +1040,6 @@ fn stroke_polyline_gradient(
         return;
     };
 
-    // Compute overall bounding box of the polyline.
     let mut min_x = f32::MAX;
     let mut min_y = f32::MAX;
     let mut max_x = f32::MIN;
@@ -1080,7 +1061,6 @@ fn stroke_polyline_gradient(
     let bbox_w = (max_x - min_x).max(1.0);
     let bbox_h = (max_y - min_y).max(1.0);
 
-    // Convert gradient coordinates to absolute space using overall bbox.
     let (gx1, gy1, gx2, gy2) = match grad_def {
         GradientDef::Linear(lg) => match lg.units {
             GradientUnits::ObjectBoundingBox => (
@@ -1101,13 +1081,13 @@ fn stroke_polyline_gradient(
                 ctx.svg_origin.x + min_x + rg.cx.to_object_bbox() * bbox_w,
                 ctx.svg_origin.y + min_y + rg.cy.to_object_bbox() * bbox_h,
                 0.0,
-                0.0, // unused for radial
+                0.0,
             ),
             GradientUnits::UserSpaceOnUse => (
                 ctx.svg_origin.x + rg.cx.to_user_space(bbox_w),
                 ctx.svg_origin.y + rg.cy.to_user_space(bbox_h),
                 0.0,
-                0.0, // unused for radial
+                0.0,
             ),
         },
     };
@@ -1129,7 +1109,6 @@ fn stroke_polyline_gradient(
                     )
                 },
                 GradientUnits::UserSpaceOnUse => {
-                    // User space is uniform, so a radial gradient is a circle here.
                     let scale = gradient::normalized_diagonal(bbox_w, bbox_h);
                     let r = rg.r.to_user_space(scale).max(1.0);
                     (
@@ -1176,7 +1155,6 @@ fn stroke_polyline_gradient(
             let mx = (p0x + p1x) / 2.0;
             let my = (p0y + p1y) / 2.0;
 
-            // Evaluate gradient at sub-segment midpoint (absolute coordinates).
             let piece_color = match grad_def {
                 GradientDef::Linear(lg) => {
                     let t = gradient::gradient_projection(mx, my, gx1, gy1, gx2, gy2);
@@ -1192,7 +1170,6 @@ fn stroke_polyline_gradient(
                     };
                     let dx = mx - fx;
                     let dy = my - fy;
-                    // Normalized elliptical distance: `1.0` on the outer ellipse.
                     let d = ((dx / rx).powi(2) + (dy / ry).powi(2)).sqrt();
                     let fr_norm = fr / rx.min(ry);
                     let t = if d <= fr_norm {
@@ -1281,7 +1258,6 @@ fn draw_rotated_stroke_segment(
     ctx.wr.pop_reference_frame();
 }
 
-// ======================= Crisp (aliased) stroke =======================
 
 /// Arc segments per 90° corner. For a circle this yields 64 points around the
 /// full circumference — a maximum chord deviation well under a pixel at the
@@ -1327,10 +1303,8 @@ fn rounded_rect_outline(bounds: LayoutRect, rx: f32, ry: f32) -> Vec<LyonPoint> 
         return pts;
     }
 
-    // Top edge.
     push_unique(&mut pts, LyonPoint::new(x0 + rx, y0));
     push_unique(&mut pts, LyonPoint::new(x0 + w - rx, y0));
-    // Top-right corner, from "up" (-90°) to "right" (0°).
     push_arc(
         &mut pts,
         x0 + w - rx,
@@ -1340,9 +1314,7 @@ fn rounded_rect_outline(bounds: LayoutRect, rx: f32, ry: f32) -> Vec<LyonPoint> 
         -std::f32::consts::FRAC_PI_2,
         std::f32::consts::FRAC_PI_2,
     );
-    // Right edge.
     push_unique(&mut pts, LyonPoint::new(x0 + w, y0 + h - ry));
-    // Bottom-right corner, 0° → 90°.
     push_arc(
         &mut pts,
         x0 + w - rx,
@@ -1352,9 +1324,7 @@ fn rounded_rect_outline(bounds: LayoutRect, rx: f32, ry: f32) -> Vec<LyonPoint> 
         0.0,
         std::f32::consts::FRAC_PI_2,
     );
-    // Bottom edge.
     push_unique(&mut pts, LyonPoint::new(x0 + rx, y0 + h));
-    // Bottom-left corner, 90° → 180°.
     push_arc(
         &mut pts,
         x0 + rx,
@@ -1364,9 +1334,7 @@ fn rounded_rect_outline(bounds: LayoutRect, rx: f32, ry: f32) -> Vec<LyonPoint> 
         std::f32::consts::FRAC_PI_2,
         std::f32::consts::FRAC_PI_2,
     );
-    // Left edge.
     push_unique(&mut pts, LyonPoint::new(x0, y0 + ry));
-    // Top-left corner, 180° → 270°.
     push_arc(
         &mut pts,
         x0 + rx,
@@ -1391,7 +1359,6 @@ fn stroke_rounded_rect_crisp(
     color: ColorF,
     ctx: &mut RenderContext,
 ) {
-    // `rect_bounds_and_radii` sets all four corners to the same (rx, ry).
     let rx = radii.top_left.width;
     let ry = radii.top_left.height;
     let half = stroke_width / 2.0;
@@ -1475,7 +1442,6 @@ fn stroke_line_segment_crisp(
     tessellate_contours(&[&pts], FillRule::NonZero, &fill, ctx);
 }
 
-// ======================= Tests =======================
 
 #[cfg(test)]
 mod tests {
@@ -1502,7 +1468,6 @@ mod tests {
 
     #[test]
     fn single_dash_no_gap() {
-        // Single value [10] means 10-on, 10-off, 10-on, 10-off, ...
         let r = dash_intervals(20.0, &[10.0], 0.0);
         assert!(approx(&r, &[(0.0, 0.5)]), "got {:?}", r);
     }
@@ -1591,7 +1556,6 @@ mod tests {
     #[test]
     fn large_offset_wraps_pattern() {
         let r = dash_intervals(20.0, &[6.0, 4.0], 25.0);
-        // offset=25: 25 % 10 = 5, same as offset=5 test
         assert!(
             approx(&r, &[(0.0, 0.05), (0.25, 0.55), (0.75, 1.0)]),
             "got {:?}",

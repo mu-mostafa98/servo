@@ -62,7 +62,6 @@ impl Render for TextSpan {
         // `opacity`/`fill-opacity`/`stroke-opacity` on text all apply.
         let node_opacity = ctx.style.opacity.get();
 
-        // Resolve the effective stroke/fill colors, folding opacity into alpha.
         let stroke_color = ctx.style.stroke.as_ref().and_then(|stroke| {
             stroke
                 .paint_server
@@ -73,7 +72,6 @@ impl Render for TextSpan {
                         color.a *= stroke.opacity.get() * node_opacity;
                         Some(color)
                     },
-                    // Gradient/pattern text paint is not supported yet.
                     _ => None,
                 })
         });
@@ -231,7 +229,7 @@ impl TextSpan {
             while i < self.glyphs.len() {
                 let Some(rk) = self.glyphs[i].font_instance_key else {
                     i += 1;
-                    continue; // fallback glyph with no font — skip
+                    continue;
                 };
                 let font_key = to_wr_font_key(rk);
                 let mut j = i + 1;

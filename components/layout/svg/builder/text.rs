@@ -68,7 +68,6 @@ pub(crate) fn build_text_node<'dom>(
     let fs: f32 = 16.0;
     let get = |name: &str| get_attr(&element, name);
 
-    // Collect the ordered inline runs of this element.
     let runs = collect_text_runs(node, fs, element_ids, context, view_width, view_height);
     let has_text_path = runs
         .iter()
@@ -102,7 +101,6 @@ pub(crate) fn build_text_node<'dom>(
         ));
     }
 
-    // Single run → emit as a direct Text node (no container needed).
     if runs.len() == 1 {
         let (mut span, run_node, placement) = runs.into_iter().next().unwrap();
         // Shape with the run's own node (the <tspan> for tspan runs, the
@@ -250,7 +248,6 @@ pub(crate) fn build_text_node<'dom>(
         // offset by the absolute pen position.
         if span.x.is_empty() {
             if whole_text_rtl {
-                // Flowing run in an RTL line: its right edge sits at the pen.
                 span.advance_offset = pen - span.total_advance();
             } else {
                 span.advance_offset = pen + chunk_shift_at[i];
@@ -258,7 +255,6 @@ pub(crate) fn build_text_node<'dom>(
             }
         } else {
             if whole_text_rtl {
-                // Anchored run in an RTL line: right edge at origin + anchor shift.
                 span.advance_offset = chunk_shift_at[i] - span.total_advance();
             } else {
                 span.advance_offset = chunk_shift_at[i];
@@ -268,7 +264,6 @@ pub(crate) fn build_text_node<'dom>(
         // The chunk's anchor shift is already folded into `advance_offset`, so
         // clear each run's own text-anchor to avoid double-applying it.
         span.text_anchor = TextAnchor::Start;
-        // Offset this run by the accumulated vertical shift from preceding runs.
         if span.y.is_empty() {
             // No explicit y — make the accumulated dy the run's origin so the
             // vertical shift is not lost (matches the old single-value default).
@@ -498,7 +493,6 @@ fn collect_text_runs<'dom>(
                 pending_space = false;
                 trimmed.to_owned()
             };
-            // Bare-text runs always use the <text>'s y (no own attributes).
             let get = |n: &str| get_attr(&parent_elem, n);
             if let Some(mut span) =
                 build_text_run(text, &get, fs, css_origin, css_text_anchor(node, context))
@@ -688,7 +682,6 @@ fn point_tangent_at(segments: &[kurbo::PathSeg], s: f64) -> (f64, f64, f64) {
         }
         remaining -= len;
     }
-    // Unreachable (the last segment always matches above), but keep a fallback.
     (0.0, 0.0, 0.0)
 }
 
@@ -780,9 +773,7 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
     // alphabetic baseline at `y`).
     let baseline_shift = match span.dominant_baseline {
         DominantBaseline::Auto | DominantBaseline::Alphabetic => 0.0,
-        // Top of the em box (`text-before-edge` / `hanging`).
         DominantBaseline::TextBeforeEdge | DominantBaseline::Hanging => 0.8 * font_size,
-        // Bottom of the em box (`text-after-edge` / `ideographic`).
         DominantBaseline::TextAfterEdge | DominantBaseline::Ideographic => -0.2 * font_size,
         // `middle` = alphabetic + x-height/2; `central`/`mathematical` = center
         // of the em box (= (ascent - descent) / 2), a little lower than `middle`.

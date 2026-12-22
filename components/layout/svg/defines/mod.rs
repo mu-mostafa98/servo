@@ -47,7 +47,6 @@ pub(crate) fn element_id(element: &ServoLayoutElement) -> Option<String> {
         .map(|s| s.to_string())
 }
 
-// ======================= Strategy Pattern =======================
 
 /// Trait implemented by each definition type to define how it's parsed
 /// from a DOM element. The [`DefinitionCollector`] handles the common

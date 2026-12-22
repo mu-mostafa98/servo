@@ -24,7 +24,6 @@ use crate::render::renderer::{
 ///   shape respects reference frames and is tiled correctly.
 impl Render for Polyline {
     fn render(&self, ctx: &mut RenderContext) {
-        // Model points are f32; the native/bez pipeline works in kurbo f64.
         let points: Vec<KurboPoint> = self
             .points
             .iter()
@@ -35,7 +34,6 @@ impl Render for Polyline {
         }
 
         if ctx.native_rendering {
-            // SVG polylines are implicitly closed for filling.
             render_native_polyline(&points, ctx, true);
             return;
         }

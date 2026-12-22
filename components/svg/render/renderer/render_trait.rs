@@ -105,7 +105,6 @@ pub(crate) trait Render {
     fn render(&self, ctx: &mut RenderContext);
 }
 
-// ----------------------- Shape Dispatch -----------------------
 
 impl Render for Shape {
     fn render(&self, ctx: &mut RenderContext) {

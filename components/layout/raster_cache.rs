@@ -71,7 +71,6 @@ impl RasterCache for RasterCacheImpl {
     fn get(&self, key: u64) -> Option<Arc<CachedRaster>> {
         let mut state = self.state.lock().ok()?;
         let raster = state.entries.get(&key).cloned()?;
-        // Touch for LRU.
         if let Some(position) = state.order.iter().position(|entry| *entry == key) {
             state.order.remove(position);
         }
@@ -151,7 +150,6 @@ mod tests {
         let cache = RasterCacheImpl::with_limit(10);
         cache.put(1, raster(4));
         cache.put(2, raster(4));
-        // Touch 1 so 2 becomes the oldest entry.
         assert!(cache.get(1).is_some());
         cache.put(3, raster(4));
         assert!(cache.get(1).is_some(), "recently used entry survives");

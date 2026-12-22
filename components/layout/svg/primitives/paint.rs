@@ -55,7 +55,6 @@ pub(crate) fn parse_paint_server(val: &str, current_color: &SvgColor) -> Option<
         if let Some(close) = val.find(')') {
             let url_part = &val[..close + 1];
             let rest = val[close + 1..].trim();
-            // Strip `url(` / `)`, any quotes, and an optional leading `#`.
             let inner = url_part[4..url_part.len() - 1]
                 .trim()
                 .trim_matches('"')
@@ -148,7 +147,6 @@ pub(crate) fn parse_color_rgba(input: &str) -> (f32, f32, f32, f32) {
     }
 }
 
-// ======================= Tests =======================
 
 #[cfg(test)]
 mod tests {

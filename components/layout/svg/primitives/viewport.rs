@@ -135,7 +135,6 @@ pub(crate) fn viewport_reference(vp: &ViewportInfo) -> (f32, f32) {
     }
 }
 
-// ======================= AspectRatio Parsing =======================
 
 /// Parse a `preserveAspectRatio` attribute value.
 ///
@@ -182,7 +181,6 @@ pub(crate) fn parse_aspect_ratio(value: &str) -> AspectRatio {
     }
 }
 
-// ======================= ViewBox Parsing =======================
 
 /// Parse the `viewBox` attribute value into a [`ViewBox`].
 ///
@@ -197,7 +195,6 @@ pub(crate) fn extract_viewbox(value: &str) -> Option<ViewBox> {
     })
 }
 
-// ======================= Tests =======================
 
 #[cfg(test)]
 mod tests {

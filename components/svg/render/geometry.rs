@@ -134,7 +134,6 @@ pub(crate) fn clip_geometry_to_complex_clip(geometry: &ClipGeometry) -> Option<C
             let w = bounds.size().width as f64;
             let h = bounds.size().height as f64;
             if (rx - w / 2.0).abs() < 0.001 && (ry - h / 2.0).abs() < 0.001 {
-                // Full circle/ellipse: the radii fill the bounding box.
                 (
                     Ellipse::new(
                         (bounds.min.x as f64 + w / 2.0, bounds.min.y as f64 + h / 2.0),
@@ -191,7 +190,6 @@ pub(crate) fn clip_geometry_to_complex_clip(geometry: &ClipGeometry) -> Option<C
     })
 }
 
-// ======================= Shape → clip geometry / bez path =======================
 
 impl Shape {
     /// Return clip geometry for this shape, if supported.
@@ -400,7 +398,6 @@ impl Path {
     }
 }
 
-// ======================= Clip geometry helpers =======================
 
 /// Build an open or closed [`kurbo::BezPath`] from a list of model [`Point`]s.
 pub(crate) fn points_to_bez(points: &[Point], close: bool) -> kurbo::BezPath {

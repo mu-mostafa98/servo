@@ -265,7 +265,6 @@ fn primitive_subregion(
 /// `objectBoundingBox` (the default), or a user-unit coordinate under
 /// `userSpaceOnUse`.
 fn filter_region_rect(filter_def: &FilterDef, bbox: LayoutRect) -> LayoutRect {
-    // Resolve a start coordinate (x/y).
     let start = |value: RegionValue, bbox_min: f32, bbox_size: f32| -> f32 {
         match value {
             RegionValue::Percent(p) => bbox_min + p * bbox_size,
@@ -275,7 +274,6 @@ fn filter_region_rect(filter_def: &FilterDef, bbox: LayoutRect) -> LayoutRect {
             },
         }
     };
-    // Resolve a size (width/height).
     let size = |value: RegionValue, bbox_size: f32| -> f32 {
         match value {
             RegionValue::Percent(p) => p * bbox_size,
@@ -349,7 +347,6 @@ pub(crate) fn get_filter_ops(
     ops.push(FilterOp::SVGFESourceGraphic {
         node: no_input_node(region),
     });
-    // Node 1: the source alpha, so `in="SourceAlpha"` resolves to a buffer.
     ops.push(FilterOp::SVGFESourceAlpha {
         node: no_input_node(region),
     });
@@ -358,7 +355,7 @@ pub(crate) fn get_filter_ops(
     // reads from previously emitted buffers (by name or by last-result), and a
     // `result` name registers the buffer index of its output for later use.
     let mut result_map: HashMap<String, i16> = HashMap::new();
-    let mut last_buffer: i16 = 0; // SourceGraphic is the implicit first input.
+    let mut last_buffer: i16 = 0;
     for prim in &filter_def.primitives {
         // Each primitive's subregion (defaults to the filter region; the
         // primitive's own x/y/width/height may narrow it). Shadowed over the
@@ -745,7 +742,6 @@ pub(crate) fn get_filter_ops(
             FilterPrimitive::Merge(_) => unreachable!("feMerge handled above"),
         };
         ops.push(op);
-        // Register this primitive's output buffer for `result`-based wiring.
         let idx = (ops.len() - 1) as i16;
         last_buffer = idx;
         if let Some(name) = &prim.result {

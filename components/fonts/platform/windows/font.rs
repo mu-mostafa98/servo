@@ -485,7 +485,6 @@ fn flatten_cubic(
     tolerance: f32,
     out: &mut Vec<(f32, f32)>,
 ) {
-    // Stop when both control points are within `tolerance` of the chord p0-p3.
     if point_segment_distance(p1, p0, p3) <= tolerance &&
         point_segment_distance(p2, p0, p3) <= tolerance
     {
@@ -493,7 +492,6 @@ fn flatten_cubic(
         return;
     }
 
-    // De Casteljau subdivision at t = 0.5.
     let p01 = midpoint(p0, p1);
     let p12 = midpoint(p1, p2);
     let p23 = midpoint(p2, p3);

@@ -122,7 +122,6 @@ pub(crate) fn fill_rect_with_pattern(
         )
     };
 
-    // Clip the entire pattern fill to the shape bounds once.
     let bounds_clip_id = ctx.wr.define_clip_rect(ctx.spatial_id, bounds);
     let bounds_clip = ctx
         .wr
@@ -271,7 +270,6 @@ pub(crate) fn fill_rect_with_pattern(
         }
     }
 
-    // Pop the patternTransform reference frames.
     for _ in 0..base_pushed {
         ctx.wr.pop_reference_frame();
     }

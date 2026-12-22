@@ -263,7 +263,6 @@ impl DefinitionParser for FilterParser {
                                 push(FilterPrimitive::LuminanceToAlpha);
                             },
                             _ => {
-                                // "matrix" or unknown — parse 20 values, default identity
                                 let values_str = prim_get("values").unwrap_or_default();
                                 let vals: Vec<f32> = values_str
                                     .split(|c: char| c == ',' || c.is_ascii_whitespace())
@@ -529,13 +528,11 @@ impl DefinitionParser for FilterParser {
                             kernel[i] = *v;
                         }
                         let kernel_sum: f32 = kernel.iter().sum();
-                        // divisor defaults to the kernel sum (1 if that sum is zero).
                         let divisor = prim_get_float(
                             "divisor",
                             if kernel_sum == 0.0 { 1.0 } else { kernel_sum },
                         );
                         let bias = prim_get_float("bias", 0.0);
-                        // targetX/targetY default to the kernel center.
                         let target_x = prim_get("targetX")
                             .and_then(|v| v.trim().parse::<i32>().ok())
                             .unwrap_or(order_x / 2);

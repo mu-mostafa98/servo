@@ -71,7 +71,6 @@ impl Render for Rectangle {
             return;
         };
 
-        // Build a clip chain for rounded corners.
         let clip = if let Some(r) = radii {
             let clip_id = ctx.wr.define_clip_rounded_rect(
                 ctx.spatial_id,

@@ -101,7 +101,6 @@ fn convert_basic_shape(shape: &BasicShape) -> Option<BasicShapeClip> {
                     fill_rule: css_fill_rule(path.fill),
                 })
             },
-            // CSS `shape()` — the newer functional form; not yet supported.
             PathOrShapeFunction::Shape(_) => None,
         },
     }

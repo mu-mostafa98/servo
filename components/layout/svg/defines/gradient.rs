@@ -92,7 +92,6 @@ impl DefinitionParser for GradientParser {
     }
 }
 
-// ======================= Gradient Parsing =======================
 
 /// Attributes plus computed `color` for a single `<stop>` element.
 pub(crate) struct StopInput {
@@ -110,7 +109,7 @@ pub(crate) struct StopInput {
 pub(crate) fn parse_gradient_element(
     element_name: &str,
     get_attr: &dyn Fn(&str) -> Option<String>,
-    stops_input: &[StopInput], // per-<stop> offset/color/opacity + computed color
+    stops_input: &[StopInput],
     href: Option<String>,
 ) -> SvgResult<GradientDef> {
     let id = get_attr("id").unwrap_or_default();
@@ -256,7 +255,6 @@ pub(crate) fn parse_gradient_element(
     }
 }
 
-// ======================= Gradient href Resolution =======================
 
 /// Resolve `href` inheritance between gradients.
 ///
@@ -298,7 +296,7 @@ fn resolve_gradient(
     visiting: &mut HashSet<String>,
 ) -> Option<GradientDef> {
     if !visiting.insert(id.to_owned()) {
-        return None; // reference cycle
+        return None;
     }
 
     let def = map.get(id)?.as_ref().clone();
@@ -527,7 +525,7 @@ fn first_explicit_radial(
     let mut current = Some(start.to_owned());
     while let Some(id) = current {
         if !seen.insert(id.clone()) {
-            return None; // cycle
+            return None;
         }
         match map.get(&id) {
             Some(def) => match def.as_ref() {
@@ -559,7 +557,6 @@ fn default_stops() -> Vec<GradientStop> {
     ]
 }
 
-// ======================= Gradient attribute parsing =======================
 
 /// Parse a length attribute from a gradient coordinate.
 ///
@@ -617,7 +614,6 @@ fn parse_offset(val: &str) -> Option<f32> {
     }
 }
 
-// ======================= Tests =======================
 
 #[cfg(test)]
 mod tests {

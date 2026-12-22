@@ -40,7 +40,6 @@ impl std::error::Error for SvgEngineError {}
 /// Convenience alias for `Result<T, SvgEngineError>`.
 pub type SvgResult<T> = std::result::Result<T, SvgEngineError>;
 
-// ======================= Tests =======================
 
 #[cfg(test)]
 mod tests {

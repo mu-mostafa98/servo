@@ -41,7 +41,6 @@ pub(crate) mod text;
 pub(crate) mod transform;
 pub(crate) mod util;
 
-// Re-export the public API so existing imports stay working.
 pub(crate) use render_trait::{MAX_PAINT_SERVER_DEPTH, Render, RenderContext};
 pub(crate) use util::{
     ZERO_LENGTH_EPSILON, clip_chain_option, color_interpolation, color_interpolation_of_style,

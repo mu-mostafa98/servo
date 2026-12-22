@@ -24,7 +24,6 @@ use crate::render::geometry::{
 };
 use crate::render::renderer::clip_chain_option;
 
-// ======================= Clip Path Resolution =======================
 
 /// Resolve a clip/mask leaf (shape, text run, or image) to clip geometry.
 ///
@@ -158,7 +157,6 @@ pub(crate) fn resolve_node_clip_path(
         return (current_chain, complex);
     }
 
-    // Inline CSS basic-shape clip (`circle()`, `inset()`, `polygon()`, `path()`).
     if let Some(basic) = &node.style.basic_shape_clip {
         let bbox = Some(node_local_bounds(node));
         let Some(geometry) = basic_shape_clip_geometry(basic, *svg_origin, bbox) else {
@@ -197,7 +195,6 @@ fn resolve_clip_path_def(
     }
     visited.push(key);
 
-    // Nested `clip-path` first: it clips this definition's content.
     if let Some(nested) = clip_def
         .clip_path
         .as_ref()
@@ -265,7 +262,6 @@ fn resolve_clip_path_def(
     current_chain
 }
 
-// ======================= Mask Resolution =======================
 
 /// Build individual clip chains for each mask shape, one per shape.
 ///

@@ -99,7 +99,6 @@ impl Render for SvgImage {
             );
         }
 
-        // A failed load draws the same 1px inset border as a broken HTML <img>.
         if self.broken_image {
             let viewport = LayoutRect::from_origin_and_size(
                 LayoutPoint::new(x, y),

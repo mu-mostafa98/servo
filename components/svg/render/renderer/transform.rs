@@ -38,7 +38,6 @@ pub(crate) fn apply_transform_op(
 ) -> TransformResult {
     match op {
         TransformOp::Translate(tx, ty) => {
-            // Translate is a simple coordinate shift — no reference frame.
             TransformResult {
                 child_origin: LayoutPoint::new(origin.x + tx, origin.y + ty),
                 child_spatial_id: spatial_id,
@@ -55,7 +54,6 @@ pub(crate) fn apply_transform_op(
             }
         },
         TransformOp::Rotate(angle_deg, cx, cy) => {
-            // rotate(a, cx, cy) = translate(cx,cy) × rotate(a) × translate(-cx,-cy)
             let lt = build_rotation_transform(*angle_deg, *cx, *cy);
             let frame_id = push_reference_frame(origin, spatial_id, lt, wr);
             TransformResult {
@@ -132,7 +130,6 @@ fn build_rotation_transform(angle_deg: f32, cx: f32, cy: f32) -> LayoutTransform
     // `a.then(b) == b * a`, so compose in the reverse order to obtain
     // T(cx,cy) · R(a) · T(-cx,-cy) (rotate about the pivot (cx,cy)).
     let t1: Transform2D<f32, (), ()> = Transform2D::translation(-cx, -cy);
-    // SVG `rotate(a)` is clockwise (y-down): x' = c·x − s·y, y' = s·x + c·y.
     let rotate: Transform2D<f32, (), ()> = Transform2D::new(c, s, -s, c, 0.0, 0.0);
     let t2: Transform2D<f32, (), ()> = Transform2D::translation(cx, cy);
     let combined = t1.then(&rotate).then(&t2);
@@ -195,13 +192,12 @@ pub(crate) fn compute_transform_scale(ops: &[TransformOp]) -> (f32, f32) {
                 scale_y *= sy.abs();
             },
             TransformOp::Matrix([a, b, c, d, _, _]) => {
-                // Approximate scale as sqrt of the 2x2 matrix determinant.
                 let det = (a * d - b * c).abs();
                 let s = if det > 0.0 { det.sqrt() } else { 1.0 };
                 scale_x *= s;
                 scale_y *= s;
             },
-            _ => {}, // Translate, Rotate, Skew → no scale contribution
+            _ => {},
         }
     }
     (scale_x, scale_y)

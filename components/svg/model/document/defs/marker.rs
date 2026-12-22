@@ -30,7 +30,6 @@ pub enum MarkerOrient {
 
 impl Default for MarkerOrient {
     fn default() -> Self {
-        // SVG 2: the initial value of `orient` is `0` (a fixed angle), not `auto`.
         MarkerOrient::Angle(0.0)
     }
 }

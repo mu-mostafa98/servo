@@ -27,7 +27,6 @@ use crate::model::style::{ColorInterpolation, FillRule};
 use crate::render::renderer::gradient::{color_at_t_with_spread, gradient_projection};
 use crate::render::renderer::{Render, RenderContext, clip_chain_option, shape_rendering_value};
 
-// ======================= Fill Style =======================
 
 /// How to color a pixel during tessellation fill.
 pub(crate) enum FillStyle<'a> {
@@ -78,7 +77,6 @@ pub(crate) enum FillStyle<'a> {
     },
 }
 
-// ======================= Tessellation =======================
 
 /// Tessellate a closed polygon into a list of triangles.
 ///
@@ -130,7 +128,6 @@ impl FillVertexConstructor<LyonPoint> for PosCtor {
     }
 }
 
-// ======================= Public API =======================
 
 /// Fill an arbitrary polygon using lyon tessellation + scanline rasterization.
 ///
@@ -219,7 +216,6 @@ fn tessellate_contours_to_triangles(
     Some((buffers.vertices, buffers.indices))
 }
 
-// ======================= Scanline rasterization =======================
 
 /// Render every triangle in the vertex/index buffer via scanline rasterization.
 fn scanline_fill_triangles(
@@ -257,7 +253,6 @@ fn scanline_fill_triangle(
     let ymin = v0.y.min(v1.y).min(v2.y);
     let ymax = v0.y.max(v1.y).max(v2.y);
 
-    // Rows whose center (`y + 0.5`) lies within `[ymin, ymax]`.
     let y_start = (ymin - 0.5).ceil() as i32;
     let y_end = (ymax - 0.5).floor() as i32;
     if y_start > y_end {
@@ -370,11 +365,9 @@ fn emit_scanline_span(
                     Some((ref prev_c, ref mut seg_start, ref mut seg_end))
                         if colors_nearly_equal(&c, prev_c) =>
                     {
-                        // Same color — extend current segment.
                         *seg_end = cx + cw;
                     },
                     _ => {
-                        // Color changed — flush pending segment, start new one.
                         if let Some((ref pc, ps, pe)) = pending.take() {
                             emit_gradient_rect(ps, pe, yf, pc, ctx);
                         }
@@ -508,7 +501,6 @@ fn emit_scanline_span(
     }
 }
 
-// ======================= RLE Optimization Helpers =======================
 
 /// Epsilon for comparing two colors as "close enough to merge" in the RLE
 /// scanline optimization.  Prevents excessive `push_rect` calls when gradient
@@ -543,7 +535,6 @@ fn emit_gradient_rect(x_start: f32, x_end: f32, y: f32, color: &ColorF, ctx: &mu
     ctx.wr.push_rect(&common, rect, *color);
 }
 
-// ======================= Tests =======================
 
 #[cfg(test)]
 mod tests {
@@ -559,7 +550,6 @@ mod tests {
         let v0 = LyonPoint::new(0.0, 0.0);
         let v1 = LyonPoint::new(10.0, 0.0);
         let v2 = LyonPoint::new(5.0, 10.0);
-        // At y-center 5.0 the triangle spans from x=2.5 to x=7.5.
         let (l, r) = triangle_span_at(v0, v1, v2, 5.0).expect("span exists");
         assert!((l - 2.5).abs() < 1e-4, "left = {l}");
         assert!((r - 7.5).abs() < 1e-4, "right = {r}");
@@ -574,7 +564,6 @@ mod tests {
         let v0 = LyonPoint::new(34.1011, 47.9416);
         let v1 = LyonPoint::new(30.0, 50.0);
         let v2 = LyonPoint::new(34.0, 50.0);
-        // Row 50 (center 50.5) is below the triangle's bottom edge (y=50.0).
         assert!(triangle_span_at(v0, v1, v2, 50.5).is_none());
         // Row 49 (center 49.5) is inside; the span must stay within [30, 34.1].
         let (l, r) = triangle_span_at(v0, v1, v2, 49.5).expect("span exists");

@@ -28,7 +28,7 @@ use crate::{CachedRaster, RasterSink, RasterizedImage};
 /// Larger shapes keep the viewport-clipped pixmap (whose cache key pins the
 /// position, because cropping depends on placement) so off-screen geometry
 /// cannot size an enormous pixmap.
-const MAX_UNCROPPED_RASTER_PIXELS: f64 = 4_194_304.0; // 2048 x 2048
+const MAX_UNCROPPED_RASTER_PIXELS: f64 = 4_194_304.0;
 
 /// Tolerance for flattening bezier curves into line segments.
 /// Lower values = smoother curves, more segments.
@@ -409,7 +409,7 @@ pub(crate) fn rasterize_bez(
         let cx1 = (raster_x + css_w).min(clip.max.x);
         let cy1 = (raster_y + css_h).min(clip.max.y);
         if cx0 >= cx1 || cy0 >= cy1 {
-            return; // fully outside the clip — nothing to draw
+            return;
         }
         let px0 = ((cx0 - raster_x) * scale).floor() as u32;
         let py0 = ((cy0 - raster_y) * scale).floor() as u32;
@@ -619,7 +619,6 @@ fn resolve_paint(
     defs: Defs<'_>,
     shape_ci: ColorInterpolation,
 ) -> Option<ResolvedPaint> {
-    // Bind any `url(#id)` reference to a definition now, at render time.
     let resolved = paint_server.as_ref().and_then(|p| defs.resolve_paint_server(p));
     match &resolved {
         Some(PaintServer::Gradient(def)) => {
@@ -996,7 +995,6 @@ fn flatten_subpaths(path: &BezPath) -> Vec<Vec<KurboPoint>> {
     subpaths
 }
 
-// ======================= Tests =======================
 
 
 /// Raster placement/size for a shape, shared by rasterization and the cache-hit
@@ -1515,7 +1513,6 @@ mod tests {
         let pos = radial_position(&g);
         assert_point_approx(pos.end_center, (100.0, 50.0));
         assert!((pos.end_radius - 20.0).abs() < 1e-5);
-        // (100, 50) → +10,+20 → ×2 → −(300, 400)
         assert_point_approx(placement * Point::new(100.0, 50.0), (-80.0, -260.0));
     }
 

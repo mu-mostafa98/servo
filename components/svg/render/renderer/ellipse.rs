@@ -14,7 +14,6 @@ use crate::render::renderer::{Render, RenderContext};
 /// - All LSP invariants are preserved through the delegation chain.
 impl Render for Ellipse {
     fn render(&self, ctx: &mut RenderContext) {
-        // An ellipse is rendered as a rounded rectangle with 100% corner radii.
         let Some(rect) = self.to_rect() else {
             return;
         };

@@ -53,7 +53,6 @@ mod image;
 mod resolve;
 mod text;
 
-// ======================= Cross-references =======================
 
 /// A built subtree's cross-reference state, threaded up from the leaves so the
 /// cache can decide whether (and how) a subtree is reusable.
@@ -71,7 +70,6 @@ pub(crate) enum CrossRef {
     Complex,
 }
 
-// ======================= Builder =======================
 
 /// Builds an [`SvgTree`] from a DOM SVG element.
 pub(crate) struct SvgTreeBuilder<'dom, 'a> {
@@ -313,7 +311,6 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
 
         let tag_name = element.local_name().to_string();
 
-        // Text / tspan — extract text content from DOM children.
         if tag_name == "text" || tag_name == "tspan" {
             return text::build_text_node(
                 node,
@@ -541,7 +538,6 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
     }
 }
 
-// ======================= Definitions =======================
 
 /// Collected definition maps from `<defs>`.
 struct DefinitionMaps {
@@ -571,7 +567,6 @@ fn collect_definitions<'dom, 'a>(
     }
 }
 
-// ======================= Tag Dispatch =======================
 
 /// Map a DOM element's tag name to an [`SvgTag`].
 fn build_tag<'dom>(
@@ -605,7 +600,6 @@ fn build_tag<'dom>(
     }
 }
 
-// ======================= Helpers =======================
 
 /// A short human-readable label for a DOM node — `<tag>` or `<tag#id>` — used in
 /// cache hit/miss log lines so a rebuild's cause is attributable to a specific

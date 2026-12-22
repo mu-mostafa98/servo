@@ -182,7 +182,6 @@ pub(crate) fn parse_transform_str(attr: &str) -> Vec<TransformOp> {
     ops
 }
 
-// ======================= Tests =======================
 
 #[cfg(test)]
 mod tests {

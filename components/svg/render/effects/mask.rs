@@ -786,7 +786,6 @@ pub(crate) fn translate_gradient(g: &mut Gradient, dx: f64, dy: f64) {
     }
 }
 
-// ======================= Tests =======================
 
 #[cfg(test)]
 mod tests {
@@ -840,12 +839,10 @@ mod tests {
 
     #[test]
     fn grayscale_luminance_white_visible_black_hidden() {
-        // Opaque white mask content → fully visible (255).
         assert_eq!(
             grayscale_data(&[255, 255, 255, 255], MaskType::Luminance),
             vec![255, 255, 255, 255]
         );
-        // Opaque black mask content → fully hidden (0).
         assert_eq!(
             grayscale_data(&[0, 0, 0, 255], MaskType::Luminance),
             vec![255, 255, 255, 0]
@@ -854,7 +851,6 @@ mod tests {
 
     #[test]
     fn grayscale_alpha_uses_alpha_channel_only() {
-        // An alpha mask ignores the color channels entirely.
         assert_eq!(
             grayscale_data(&[10, 20, 30, 128], MaskType::Alpha),
             vec![255, 255, 255, 128]
@@ -880,7 +876,7 @@ mod tests {
 
     #[test]
     fn composite_source_over_semitransparent_over_opaque() {
-        let mut dst = [0u8, 0, 255, 255]; // opaque blue
+        let mut dst = [0u8, 0, 255, 255];
         composite_source_over(&mut dst, 1, 1, 0, 0, &[128, 0, 0, 128], 1, 1);
         assert_eq!(dst, [128, 0, 127, 255]);
     }

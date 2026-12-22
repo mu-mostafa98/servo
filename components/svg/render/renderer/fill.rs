@@ -24,7 +24,6 @@ use crate::render::renderer::{
 use crate::render::tessellator;
 use crate::render::tessellator::FillStyle;
 
-// ======================= Rect fill =======================
 
 /// Fill an axis-aligned rectangle using the current style's fill properties.
 ///
@@ -39,7 +38,6 @@ pub(crate) fn fill_rect(bounds: LayoutRect, clip: ClipChainId, ctx: &mut RenderC
     let orig_clip = ctx.clip_chain_id;
     ctx.clip_chain_id = clip;
 
-    // Bind `url(#id)` references to definitions at render time.
     let paint = fill
         .paint_server
         .as_ref()
@@ -76,7 +74,6 @@ pub(crate) fn fill_rect(bounds: LayoutRect, clip: ClipChainId, ctx: &mut RenderC
     ctx.clip_chain_id = orig_clip;
 }
 
-// ======================= Polygon fill =======================
 
 /// Fill a polygon (in layout-space coordinates) using the current style's
 /// fill properties.
@@ -98,7 +95,6 @@ pub(crate) fn fill_polygon(
     let bw = bounds.size().width.max(1.0);
     let bh = bounds.size().height.max(1.0);
 
-    // Bind `url(#id)` references to definitions at render time.
     let paint = fill
         .paint_server
         .as_ref()
@@ -138,7 +134,6 @@ pub(crate) fn fill_polygon(
     }
 }
 
-// ======================= Gradient Coordinate Resolution =======================
 
 /// Convert a linear gradient's endpoints to absolute layout coordinates.
 fn resolve_linear_gradient_coords(
@@ -188,7 +183,6 @@ fn resolve_radial_gradient_coords(
             (rg.fr.to_object_bbox() * nd).max(0.0),
         ),
         GradientUnits::UserSpaceOnUse => {
-            // User space is uniform, so a radial gradient is a circle here.
             let r = rg.r.to_user_space(nd).max(1.0);
             (
                 ctx.svg_origin.x + rg.fx.to_user_space(bw),
@@ -308,7 +302,6 @@ fn handle_pattern_fill(
     tessellator::tessellate_polygon(pts, fill_rule, &fill_style, ctx);
 }
 
-// ======================= Utility =======================
 
 /// Compute the axis-aligned bounding box of a set of lyon [`Point`]s.
 ///

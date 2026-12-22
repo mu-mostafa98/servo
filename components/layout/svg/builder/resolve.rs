@@ -58,7 +58,6 @@ pub(crate) const MAX_USE_DEPTH: usize = 64;
 /// blow-up well before memory is exhausted.
 pub(crate) const MAX_TOTAL_NODES: usize = 1_000_000;
 
-// ======================= Children Resolution =======================
 
 /// Resolve children for a render node.
 /// For `<use>`, clones the referenced element with x/y translation.
@@ -185,7 +184,6 @@ fn resolve_use_children<'dom>(
     // referenced element inside `<defs>`), matching browsers.
     let use_source = node.opaque().0;
 
-    // Extract href reference.
     let ref_id = element
         .attribute_as_str(&ns!(), &local_name!("href"))
         .or_else(|| element.attribute_as_str(&ns!(xlink), &local_name!("href")))
@@ -236,7 +234,6 @@ fn resolve_use_children<'dom>(
 
     let offset = (use_x, use_y);
 
-    // Build target and clone with optional translation.
     let target = builder.element_ids.get(&ref_id).copied();
     let target_element = target.as_ref().and_then(|n| n.as_element());
 

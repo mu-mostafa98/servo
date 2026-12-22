@@ -26,7 +26,6 @@ impl Render for Line {
             return;
         }
 
-        // Delegate to the shared line-segment helper with absolute coordinates.
         let x1 = ctx.svg_origin.x + self.x1.get();
         let y1 = ctx.svg_origin.y + self.y1.get();
         let x2 = ctx.svg_origin.x + self.x2.get();

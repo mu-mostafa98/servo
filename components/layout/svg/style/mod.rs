@@ -48,7 +48,6 @@ use self::stroke::{
     apply_stroke_presentation_attrs, correct_dash_offset_phase, correct_invalid_stroke_width,
 };
 
-// ======================= FromComputedValues Trait =======================
 
 /// Bridge from Servo's [`ComputedValues`] to SVG engine types.
 pub(crate) trait FromComputedValues: Sized {
@@ -61,7 +60,6 @@ pub(crate) trait FromComputedValues: Sized {
     ) -> Option<Self>;
 }
 
-// ======================= ResolvedPaint =======================
 
 enum ResolvedPaint {
     Color(SvgColor),
@@ -127,7 +125,6 @@ fn resolve_svg_paint(svg_paint: &SVGPaint, current_color: &SvgColor) -> Resolved
     }
 }
 
-// ======================= FromComputedValues impl: NodeStyle =======================
 
 impl FromComputedValues for NodeStyle {
     fn from_computed_values(
@@ -271,7 +268,6 @@ fn parse_pointer_events_value(value: &str) -> Option<PointerEvents> {
     })
 }
 
-// ======================= Render Hints from DOM =======================
 
 fn apply_render_hints_from_attrs(element: &ServoLayoutElement, style: &mut NodeStyle) {
     let hints = style.render_hints.get_or_insert_with(|| RenderHints {
@@ -321,7 +317,6 @@ fn apply_clip_rule_attr(element: &ServoLayoutElement, style: &mut NodeStyle) {
     }
 }
 
-// ======================= Main Style Construction =======================
 
 pub(crate) fn build_style(
     node: ServoLayoutNode,
@@ -431,7 +426,6 @@ fn apply_use_inheritance(
         style.fill = inherited.fill.clone();
     }
 
-    // stroke — inherit color + sub-properties together when `stroke` is unset.
     if !has_presentation_attr(element, "stroke") {
         style.stroke = inherited.stroke.clone();
     } else if let (Some(own), Some(inh)) = (&mut style.stroke, &inherited.stroke) {
@@ -467,7 +461,6 @@ fn apply_use_inheritance(
     // element's own opacity down as a group opacity, so propagating it into the
     // shadow leaves here would double-apply it.
 
-    // Visibility.
     if !has_presentation_attr(element, "visibility") {
         style.visibility = inherited.visibility;
     }
@@ -498,20 +491,17 @@ fn apply_presentation_attrs(
                     .and_then(|s| parse_inline_style_prop(s, name))
             })
         };
-        // visibility
         if let Some(v) = read_attr_or_inline("visibility") {
             match v.trim() {
                 "hidden" | "collapse" => style.visibility = Visibility::Hidden,
                 _ => {},
             }
         }
-        // opacity
         if let Some(v) = read_attr_or_inline("opacity") {
             if let Ok(op) = v.parse::<f32>() {
                 style.opacity = Opacity::new(op);
             }
         }
-        // display
         if let Some(v) = read_attr_or_inline("display") {
             if v.trim().eq_ignore_ascii_case("none") {
                 style.display = Display::None;

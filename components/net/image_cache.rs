@@ -983,7 +983,6 @@ impl ImageCache for ImageCacheImpl {
             return;
         }
         let bytes = data.len() as u64;
-        // Build a minimal RasterImage and use the existing upload path.
         let frame = ImageFrame {
             delay: None,
             byte_range: 0..data.len(),
@@ -1036,7 +1035,6 @@ impl ImageCache for ImageCacheImpl {
     fn raw_pixel_image_key(&self, hash: u64) -> Option<WebRenderImageKey> {
         let mut store = self.store.lock();
         let (key, _) = store.raw_pixel_keys.get(&hash).copied()?;
-        // Touch the entry so it is evicted last (LRU).
         if let Some(pos) = store
             .raw_pixel_insertion_order
             .iter()

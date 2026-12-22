@@ -106,7 +106,6 @@ pub(super) fn build_image_tag(
         (md.width, md.height)
     });
 
-    // Resolve the final width/height from the (possibly `auto`) axes.
     let (w, h) = resolve_image_size(w_attr, h_attr, natural)?;
 
     // Rasterize a vector image (SVG-in-SVG) at the resolved size, scaled to
@@ -185,7 +184,6 @@ fn resolve_image_size(
         Some((w, h)) if w > 0 && h > 0 => (w as f32, h as f32),
         _ => (300.0, 150.0),
     };
-    // A non-positive explicit length is invalid for `<image>`.
     let explicit = |v: f32| (v > 0.0).then_some(v);
     match (w_attr, h_attr) {
         (Some(w), Some(h)) => Some((explicit(w)?, explicit(h)?)),

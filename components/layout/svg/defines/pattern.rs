@@ -52,7 +52,6 @@ impl DefinitionParser for PatternParser {
                 "objectBoundingBox" => Some(PatternUnits::ObjectBoundingBox),
                 _ => None,
             })
-            // §13.3.1: the initial value of `patternUnits` is `objectBoundingBox`.
             .unwrap_or(PatternUnits::ObjectBoundingBox);
         let pattern_content_units = element
             .attribute_as_str(&ns!(), &local_name!("patternContentUnits"))
@@ -61,7 +60,6 @@ impl DefinitionParser for PatternParser {
                 "userSpaceOnUse" => Some(PatternContentUnits::UserSpaceOnUse),
                 _ => None,
             })
-            // §13.3.1: the initial value of `patternContentUnits` is `userSpaceOnUse`.
             .unwrap_or(PatternContentUnits::UserSpaceOnUse);
         let transform = element
             .attribute_as_str(&ns!(), &local_name!("patternTransform"))

@@ -299,7 +299,6 @@ mod tests {
 
         assert!(same_computed_style(&Some(ServoArc::clone(&a)), Some(&a)));
         assert!(!same_computed_style(&Some(a), Some(&b)));
-        // A cached `None` style matches only a current `None`.
         assert!(same_computed_style::<u32>(&None, None));
         assert!(!same_computed_style(&Some(b), None));
     }
@@ -311,7 +310,6 @@ mod tests {
         let mut cache = SvgSubtreeCache::default();
         let subtree = dummy_subtree();
 
-        // First lookup has no entry.
         assert!(matches!(
             cache.lookup(root, node, 0, 100.0, 100.0, None, None, None),
             Err(CacheMiss::NoEntry)
@@ -319,13 +317,11 @@ mod tests {
 
         cache.store(root, node, 0, 100.0, 100.0, None, None, None, Arc::clone(&subtree));
 
-        // A clean lookup (same inputs) reuses the exact subtree.
         match cache.lookup(root, node, 0, 100.0, 100.0, None, None, None) {
             Ok(hit) => assert!(Arc::ptr_eq(&hit, &subtree)),
             Err(reason) => panic!("expected a cache hit, got {reason:?}"),
         }
 
-        // Each changed input misses with the matching reason.
         assert!(matches!(
             cache.lookup(root, node, 1, 100.0, 100.0, None, None, None),
             Err(CacheMiss::SubtreeDirty)
@@ -366,7 +362,6 @@ mod tests {
         };
         cache.store(root, node, 0, 100.0, 100.0, None, None, Some(dep), Arc::clone(&subtree));
 
-        // Same target version + style → hit.
         let current = CrossRefFingerprint {
             version: 5,
             style: None,
@@ -376,7 +371,6 @@ mod tests {
             Ok(_)
         ));
 
-        // Target version bumped → miss with the cross-reference reason.
         let changed = CrossRefFingerprint {
             version: 6,
             style: None,

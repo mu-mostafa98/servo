@@ -190,7 +190,7 @@ impl RasterSink<'_> {
                 let clip = clip.translate(self.origin.to_vector());
                 match self.clip_rect.intersection(&clip) {
                     Some(clip) => clip,
-                    None => return, // fully clipped away
+                    None => return,
                 }
             },
             None => self.clip_rect,

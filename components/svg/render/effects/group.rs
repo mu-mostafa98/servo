@@ -297,7 +297,6 @@ pub(crate) fn rasterize_opacity_group(
         GroupComposite::Empty => return true,
         GroupComposite::Ready { x, y, w, h, rgba } => (x, y, w, h, rgba),
     };
-    // Fade the finished composite once, as a whole.
     let rgba = apply_composite_opacity(rgba, own_opacity);
     emit_group_composite(
         GroupComposite::Ready { x, y, w, h, rgba },
