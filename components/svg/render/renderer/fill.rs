@@ -2,13 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! Unified fill pipeline — dispatches solid / gradient / pattern fills
-//! for both axis-aligned rectangles and arbitrary polygons.
-//!
-//! **Single responsibility:** given a fill style from [`RenderContext`],
-//! fill a region of the display list.  Every shape renderer delegates
-//! its fill work here, eliminating the duplicated match-on-`PaintServer`
-//! pattern that previously lived in each shape's `Render` impl.
+//! Unified fill pipeline — dispatches solid / gradient / pattern fills for both axis-aligned rectangles and arbitrary polygons.
 
 use std::sync::Arc;
 
@@ -26,15 +20,11 @@ use crate::render::tessellator::FillStyle;
 
 
 /// Fill an axis-aligned rectangle using the current style's fill properties.
-///
-/// `clip` is the clip chain to apply (may differ from `ctx.clip_chain_id`
-/// when the caller has a rounded-rect clip for corner radii).
 pub(crate) fn fill_rect(bounds: LayoutRect, clip: ClipChainId, ctx: &mut RenderContext) {
     let Some(fill) = &ctx.style.fill else { return };
     let opacity = fill.opacity.get() * ctx.style.opacity.get();
 
-    // Use the shape's clip chain so gradient/pattern fills respect
-    // rounded-rect clips (needed for circles/ellipses with corners).
+    // Use the shape's clip chain so gradient/pattern fills respect rounded-rect clips (needed for circles/ellipses with corners).
     let orig_clip = ctx.clip_chain_id;
     ctx.clip_chain_id = clip;
 
@@ -63,8 +53,7 @@ pub(crate) fn fill_rect(bounds: LayoutRect, clip: ClipChainId, ctx: &mut RenderC
             );
             ctx.wr.push_rect(&common, bounds, color);
         },
-        // Broken references and `context-fill`/`context-stroke` render as no
-        // paint (no context element).
+        // Broken references and `context-fill`/`context-stroke` render as no paint (no context element).
         Some(PaintServer::Ref { .. }) |
         Some(PaintServer::ContextFill) |
         Some(PaintServer::ContextStroke) |
@@ -75,13 +64,7 @@ pub(crate) fn fill_rect(bounds: LayoutRect, clip: ClipChainId, ctx: &mut RenderC
 }
 
 
-/// Fill a polygon (in layout-space coordinates) using the current style's
-/// fill properties.
-///
-/// `pts` must already be shifted into the WebRender layout coordinate
-/// space (i.e. origin-adjusted).  `bounds` is the axis-aligned bounding
-/// box of `pts`, used for gradient/pattern fills that need a bounding
-/// region.
+/// Fill a polygon (in layout-space coordinates) using the current style's fill properties.
 pub(crate) fn fill_polygon(
     pts: &[LyonPoint],
     bounds: LayoutRect,
@@ -160,11 +143,7 @@ fn resolve_linear_gradient_coords(
     }
 }
 
-/// Convert a radial gradient's focal point, outer radii, and focal radius to
-/// absolute layout coordinates.  Returns `(fx, fy, rx, ry, fr)` — the outer
-/// radii resolve against the bounding-box width/height respectively (an ellipse
-/// under the non-uniform bounding-box scale of §13.2.2), and `fr` stays a scalar
-/// (normalized against the smaller radius later).
+/// Convert a radial gradient's focal point, outer radii, and focal radius to absolute layout coordinates.
 fn resolve_radial_gradient_coords(
     rg: &crate::model::document::RadialGradient,
     bx: f32,
@@ -234,8 +213,7 @@ fn build_radial_fill_style<'a>(
         fy,
         rx,
         ry,
-        // `fr` is clamped to the smaller outer radius per §13.2.2 ("if fr is
-        // greater than r, then fr is clamped to the value of r").
+        // `fr` is clamped to the smaller outer radius per §13.2.2 ("if fr is greater than r, then fr is clamped to the value of r").
         fr: fr.min(rx.min(ry)),
         opacity,
         color_interpolation: gradient::resolve_color_interpolation(rg.color_interpolation, ctx),
@@ -281,10 +259,7 @@ fn handle_pattern_fill(
             by + def.y.to_object_bbox() * bh,
         ),
         PatternUnits::UserSpaceOnUse => {
-            // Per SVG spec, pattern x/y are in user space (the SVG viewport
-            // coordinate system), not relative to the element being filled.
-            // Convert from SVG user space to document layout space by adding
-            // the SVG viewport origin.
+            // Per SVG spec, pattern x/y are in user space (the SVG viewport coordinate system), not relative to the element being filled.
             (
                 ctx.svg_origin.x + def.x.to_user_space(bw),
                 ctx.svg_origin.y + def.y.to_user_space(bh),
@@ -304,8 +279,6 @@ fn handle_pattern_fill(
 
 
 /// Compute the axis-aligned bounding box of a set of lyon [`Point`]s.
-///
-/// Returns `(min_x, min_y, width, height)`.
 pub(crate) fn points_bounds(pts: &[LyonPoint]) -> (f32, f32, f32, f32) {
     let mut min_x = f32::MAX;
     let mut min_y = f32::MAX;

@@ -2,15 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! Mask rasterization — renders `<mask>` content into a grayscale luminance/
-//! alpha pixmap that is multiplied into masked shapes during vello_cpu
-//! rasterization.
-//!
-//! WebRender 0.70's quad path panics when a clip chain contains an image-mask
-//! clip (`bug: image-masks not expected on rect/quads`), so `<mask>` cannot be
-//! expressed as a native clip. Instead the mask content is rasterized here, and
-//! the resulting alpha channel is multiplied into the masked content's alpha
-//! when it is itself CPU-rasterized.
+//! Mask rasterization — renders `<mask>` content into a grayscale luminance/ alpha pixmap that is multiplied into masked shapes during vello_cpu ...
 
 use euclid::Transform2D;
 use kurbo::{BezPath, Rect, Shape as _};
@@ -32,9 +24,7 @@ use crate::render::renderer::path::{
 };
 use crate::render::geometry::text_to_bez_path;
 
-/// A CPU-rasterized mask: grayscale pixels whose alpha channel holds the mask
-/// value (luminance or alpha of the mask content). Positioned in the same
-/// layout space as the content rasters it is multiplied against.
+/// A CPU-rasterized mask: grayscale pixels whose alpha channel holds the mask value (luminance or alpha of the mask content).
 pub(crate) struct MaskRaster {
     /// Layout-space origin (before the document origin is added back).
     pub x: f32,
@@ -44,14 +34,11 @@ pub(crate) struct MaskRaster {
     pub height: u32,
     /// Device pixel ratio used to rasterize the mask.
     pub scale: f32,
-    /// RGBA pixel data; the alpha channel is the mask value (0 = hidden,
-    /// 255 = fully visible).
+    /// RGBA pixel data; the alpha channel is the mask value (0 = hidden, 255 = fully visible).
     pub data: Vec<u8>,
 }
 
-/// One fully-owned mask-content leaf, collected during the first pass and
-/// composited in the second. It lives at module scope so the per-leaf nested
-/// mask compositing helpers can reference it.
+/// One fully-owned mask-content leaf, collected during the first pass and composited in the second.
 struct MaskShape {
     bez: BezPath,
     fill: Option<FillParams>,
@@ -64,16 +51,10 @@ struct MaskShape {
     nested_mask: Option<MaskRaster>,
 }
 
-/// Maximum nested-mask recursion depth. A cyclic `<mask>` reference produces an
-/// empty mask instead of overflowing the stack.
+/// Maximum nested-mask recursion depth.
 const MAX_MASK_DEPTH: u32 = 16;
 
 /// Rasterize a `<mask>`'s content into a grayscale alpha map.
-///
-/// Supports both `maskContentUnits`: `userSpaceOnUse` content is used as-is,
-/// while `objectBoundingBox` content is scaled/offset by the masked element's
-/// bounding box (`element_bbox`, resolved by the caller). A degenerate
-/// `objectBoundingBox` bbox yields an empty mask.
 pub(crate) fn rasterize_mask(
     mask: &MaskDef,
     svg_origin: &LayoutPoint,
@@ -109,8 +90,7 @@ fn rasterize_mask_inner(
     if depth > MAX_MASK_DEPTH {
         return None;
     }
-    // objectBoundingBox mask coordinates are fractions of the masked element's
-    // bbox, mapped into that element's local space before the node transform.
+    // objectBoundingBox mask coordinates are fractions of the masked element's bbox, mapped into that element's local space before the node transform.
     let (bb_sx, bb_sy, bb_ox, bb_oy) = match mask.content_units {
         MaskContentUnits::ObjectBoundingBox => {
             if element_bbox.size().width <= 0.0 || element_bbox.size().height <= 0.0 {
@@ -126,10 +106,7 @@ fn rasterize_mask_inner(
         MaskContentUnits::UserSpaceOnUse => (1.0, 1.0, 0.0, 0.0),
     };
 
-    // Stroke widths live in the mask content's coordinate system, so they are
-    // scaled by the objectBoundingBox diagonal (when applicable), the node
-    // transform, and the viewBox → viewport scale — the same chain applied to
-    // the path geometry, using a uniform scale for the stroke width.
+    // Stroke widths live in the mask content's coordinate system, so they are scaled by the objectBoundingBox diagonal (when applicable), the node ...
     let bb_uniform = if mask.content_units == MaskContentUnits::ObjectBoundingBox {
         ((bb_sx * bb_sx + bb_sy * bb_sy) / 2.0).sqrt()
     } else {
@@ -141,19 +118,14 @@ fn rasterize_mask_inner(
         .max(1e-4);
     let stroke_css_scale = bb_uniform * viewbox_scale.0 * node_scale;
 
-    // First pass: collect shape fills/strokes and the union bounding box,
-    // applying the node transform and viewBox scale so every shape lands in the
-    // same layout space the content rasters use.
+    // First pass: collect shape fills/strokes and the union bounding box, applying the node transform and viewBox scale so every shape lands in the same ...
     let mut shapes: Vec<MaskShape> = Vec::new();
     let mut union: Option<Rect> = None;
     mask.root.for_each_effect_leaf(&mut |leaf, style| {
         if !style.is_visible() {
             return;
         }
-        // Resolve the leaf's fill path and paints. Shapes and text use their own
-        // fill/stroke; an image contributes its viewport rectangle as opaque
-        // white (fully visible), approximating a fully opaque image's mask
-        // contribution (raw image pixels are not available on the CPU path).
+        // Resolve the leaf's fill path and paints.
         let (bez, fill, stroke) = match leaf {
             EffectLeaf::Shape(shape) => {
                 let fill = style.fill.clone();
@@ -198,12 +170,7 @@ fn rasterize_mask_inner(
             },
         };
         let mut bez_scaled = bez.clone();
-        // objectBoundingBox content: scale/offset into the element's local
-        // space first, then apply the node transform and viewBox scale. Every
-        // geometry scales per-axis except a `<circle>`: its radius resolves
-        // against the bbox diagonal (`bb_uniform`, per the SVG 1.1 note), so
-        // rebuild the circle at the correct size rather than letting the
-        // per-axis content scale distort it into an ellipse.
+        // objectBoundingBox content: scale/offset into the element's local space first, then apply the node transform and viewBox scale.
         if mask.content_units == MaskContentUnits::ObjectBoundingBox {
             if let EffectLeaf::Shape(Shape::Circle(c)) = leaf {
                 bez_scaled = kurbo::Circle::new(
@@ -228,8 +195,7 @@ fn rasterize_mask_inner(
         if bbox.width() <= 0.0 || bbox.height() <= 0.0 {
             return;
         }
-        // Expand the mask bbox for a centered stroke (half the scaled width,
-        // plus miter/square overhang), matching `rasterize_bez`.
+        // Expand the mask bbox for a centered stroke (half the scaled width, plus miter/square overhang), matching `rasterize_bez`.
         if let Some(s) = &stroke {
             let half_width = s.width.get() as f64 * stroke_css_scale as f64 / 2.0;
             let join_inset = match s.line_join {
@@ -263,11 +229,7 @@ fn rasterize_mask_inner(
             .as_ref()
             .map(|f| f.fill_rule)
             .unwrap_or(FillRule::NonZero);
-        // A nested `<mask>` on this leaf (mask content that is itself masked) is
-        // resolved recursively so its contribution is masked before compositing.
-        // The leaf's local bbox supplies the nested mask's `objectBoundingBox`
-        // reference; the shared node transform/viewBox scale place the nested
-        // mask in the same layout space as the leaf geometry.
+        // A nested `<mask>` on this leaf (mask content that is itself masked) is resolved recursively so its contribution is masked before compositing.
         let nested_mask = style
             .mask
             .as_ref()
@@ -299,10 +261,6 @@ fn rasterize_mask_inner(
     let union = union?;
 
     // Clip the mask to its region (`x`/`y`/`width`/`height` + `maskUnits`).
-    // The region is resolved into the element's local space, transformed into
-    // the same layout space as the content union, and intersected with it so
-    // mask content outside the region is fully hidden (SVG: the mask region
-    // clips the mask content).
     let region_layout = mask_region_rect(mask, element_bbox, &node_xform, viewbox_scale);
     let union = Rect::new(
         union.x0.max(region_layout.x0),
@@ -322,14 +280,6 @@ fn rasterize_mask_inner(
     let stroke_total_scale = stroke_css_scale * device_scale;
 
     // Composite the mask content into a premultiplied RGBA buffer.
-    //
-    // Fast path (no nested masks): draw every shape into one vello context so
-    // vello source-over's them in document order, then rasterize once.
-    //
-    // Nested-mask path: each shape is rasterized into its own pixmap, its nested
-    // mask is multiplied in per-pixel, and the result is source-over'd into the
-    // union buffer. A nested mask is a per-pixel alpha map, which vello cannot
-    // apply as a clip, so it must be baked in after rasterization.
     let has_nested = shapes.iter().any(|s| s.nested_mask.is_some());
 
     let rgba: Vec<u8> = if !has_nested {
@@ -355,15 +305,13 @@ fn rasterize_mask_inner(
                 -union.y0 * device_scale as f64,
             )));
 
-            // Shift a resolved gradient from the shape's own bbox-local space into
-            // union-local space before scaling to device resolution.
+            // Shift a resolved gradient from the shape's own bbox-local space into union-local space before scaling to device resolution.
             let shift_gradient = |paint: &mut crate::render::renderer::path::ResolvedPaint| {
                 if let crate::render::renderer::path::ResolvedPaint::Gradient(g, transform) = paint {
                     let dx = (s.bbox.x0 - union.x0) as f64;
                     let dy = (s.bbox.y0 - union.y0) as f64;
                     translate_gradient(g, dx, dy);
-                    // A radial paint transform is a scale-about-the-center, so shift
-                    // its center by conjugating with a translation.
+                    // A radial paint transform is a scale-about-the-center, so shift its center by conjugating with a translation.
                     if let Some(t) = transform {
                         let shift = vello_cpu::kurbo::Affine::translate((dx, dy));
                         *t = shift * *t * vello_cpu::kurbo::Affine::translate((-dx, -dy));
@@ -409,8 +357,7 @@ fn rasterize_mask_inner(
                             .with_caps(line_cap_to_kurbo(st.line_cap))
                             .with_join(line_join_to_kurbo(st.line_join))
                             .with_miter_limit(st.miter_limit.max(1.0) as f64);
-                    // Dash lengths/offset are in mask-content units, scaled by the
-                    // same factor as the stroke width.
+                    // Dash lengths/offset are in mask-content units, scaled by the same factor as the stroke width.
                     if let Some(dashes) = &st.dash_array {
                         let pattern: Vec<f64> = dashes
                             .iter()
@@ -466,16 +413,6 @@ fn rasterize_mask_inner(
     };
 
     // Convert the composited premultiplied RGBA to a grayscale alpha map.
-    //
-    // A luminance mask uses the Rec. 709 *luma* of the mask content's color,
-    // applied to the gamma-encoded sRGB channels (NOT linearized). This is what
-    // Chrome/Skia does (`SkLumaColorFilter`: `{0,0,0, a * luma(r,g,b)}` with
-    // luma as a dot product of gamma-encoded channels), and it matches
-    // feColorMatrix `luminanceToAlpha`. Because the stored channels are
-    // premultiplied, `0.2126*r + 0.7152*g + 0.0722*b` already equals
-    // `alpha × luma(unpremultiplied color)`, so the content's own transparency
-    // is honored without an explicit unpremultiply. An alpha mask uses the
-    // composited alpha directly.
     let data = grayscale_data(&rgba, mask.mask_type);
 
     Some(MaskRaster {
@@ -488,9 +425,7 @@ fn rasterize_mask_inner(
     })
 }
 
-/// The local bounding box of a mask-content leaf, mirroring
-/// [`crate::render::effects::filter::node_local_bounds`] for an [`EffectLeaf`].
-/// Used as the `objectBoundingBox` reference when resolving a nested mask.
+/// The local bounding box of a mask-content leaf, mirroring [`crate::render::effects::filter::node_local_bounds`] for an [`EffectLeaf`].
 fn effect_leaf_bounds(leaf: EffectLeaf<'_>) -> LayoutRect {
     match leaf {
         EffectLeaf::Shape(shape) => shape.local_bounds(),
@@ -512,11 +447,7 @@ fn effect_leaf_bounds(leaf: EffectLeaf<'_>) -> LayoutRect {
     }
 }
 
-/// Rasterize a single mask-content leaf into its own premultiplied-RGBA pixmap,
-/// returning `(rgba_bytes, width, height)`.
-///
-/// The path is translated into the leaf's own bbox-local space, so the resolved
-/// gradient (already bbox-local) needs no further shift — only the device scale.
+/// Rasterize a single mask-content leaf into its own premultiplied-RGBA pixmap, returning `(rgba_bytes, width, height)`.
 fn rasterize_mask_shape(
     s: &MaskShape,
     stroke_total_scale: f32,
@@ -611,9 +542,7 @@ fn rasterize_mask_shape(
     (rgba, w, h)
 }
 
-/// Multiply a leaf's premultiplied RGBA by a nested mask, sampled in the same
-/// layout space the mask raster lives in. Pixels outside the nested mask region
-/// are fully hidden.
+/// Multiply a leaf's premultiplied RGBA by a nested mask, sampled in the same layout space the mask raster lives in.
 fn apply_nested_mask(
     leaf: &[u8],
     lw: u16,
@@ -643,8 +572,7 @@ fn apply_nested_mask(
                 let myi = my as usize;
                 nested.data[((myi * nested_w + mxi) * 4) + 3] as f32 / 255.0
             };
-            // Premultiplied RGBA: scale RGB by the same factor as alpha so the
-            // unpremultiplied color stays unchanged.
+            // Premultiplied RGBA: scale RGB by the same factor as alpha so the unpremultiplied color stays unchanged.
             out[idx + 0] = (out[idx + 0] as f32 * alpha).round() as u8;
             out[idx + 1] = (out[idx + 1] as f32 * alpha).round() as u8;
             out[idx + 2] = (out[idx + 2] as f32 * alpha).round() as u8;
@@ -654,8 +582,7 @@ fn apply_nested_mask(
     out
 }
 
-/// Source-over composite a premultiplied RGBA pixmap into a destination buffer
-/// at `(dst_x, dst_y)`, clipping to the destination bounds.
+/// Source-over composite a premultiplied RGBA pixmap into a destination buffer at `(dst_x, dst_y)`, clipping to the destination bounds.
 fn composite_source_over(
     dst: &mut [u8],
     dst_w: u32,
@@ -695,8 +622,7 @@ fn composite_source_over(
     }
 }
 
-/// Convert a premultiplied RGBA buffer into a grayscale alpha map (each output
-/// pixel is `[255, 255, 255, v]`, where `v` is the mask value).
+/// Convert a premultiplied RGBA buffer into a grayscale alpha map (each output pixel is `[255, 255, 255, v]`, where `v` is the mask value).
 fn grayscale_data(rgba: &[u8], mask_type: MaskType) -> Vec<u8> {
     let mut data = Vec::with_capacity(rgba.len());
     for px in rgba.chunks_exact(4) {
@@ -712,16 +638,7 @@ fn grayscale_data(rgba: &[u8], mask_type: MaskType) -> Vec<u8> {
     data
 }
 
-/// Resolve the `<mask>` region (`x`/`y`/`width`/`height`) into a layout-space
-/// rect, mirroring [`crate::render::effects::filter::filter_region_rect`].
-///
-/// A `<percentage>` is always a fraction of the referencing element's bounding
-/// box. A bare `<number>` consults `maskUnits`: a bounding-box fraction under
-/// `objectBoundingBox` (the default), or a user-unit coordinate under
-/// `userSpaceOnUse`. The resolved local-space region is then transformed by the
-/// node transform and viewBox scale into the same layout space the mask content
-/// is rasterized in (an axis-aligned bounding box of the transformed corners,
-/// so rotation/skew degrade gracefully).
+/// Resolve the `<mask>` region (`x`/`y`/`width`/`height`) into a layout-space rect, mirroring [`crate::render::effects::filter::filter_region_rect`].
 fn mask_region_rect(
     mask: &MaskDef,
     element_bbox: LayoutRect,
@@ -793,8 +710,7 @@ mod tests {
     use crate::model::element::{Container, SvgNode, SvgTag};
     use crate::model::style::NodeStyle;
 
-    /// Build a minimal [`MaskDef`] with an empty container root, for testing
-    /// region resolution (which reads only the region fields, not the content).
+    /// Build a minimal [`MaskDef`] with an empty container root, for testing region resolution (which reads only the region fields, not the content).
     fn empty_mask(
         mask_units: MaskUnits,
         x: RegionValue,
@@ -859,8 +775,7 @@ mod tests {
 
     #[test]
     fn grayscale_luminance_premultiplied_channel() {
-        // Red at 50% opacity premultiplies to [128, 0, 0, 128]; the luminance of
-        // the premultiplied channels equals alpha × luma(unpremultiplied red).
+        // Red at 50% opacity premultiplies to [128, 0, 0, 128]; the luminance of the premultiplied channels equals alpha × luma(unpremultiplied red).
         assert_eq!(
             grayscale_data(&[128, 0, 0, 128], MaskType::Luminance),
             vec![255, 255, 255, 27]
@@ -890,8 +805,7 @@ mod tests {
 
     #[test]
     fn mask_region_user_space_on_use_absolute_numbers() {
-        // Under `userSpaceOnUse`, a bare `<number>` region is absolute user
-        // units, independent of the referencing element's bbox.
+        // Under `userSpaceOnUse`, a bare `<number>` region is absolute user units, independent of the referencing element's bbox.
         let mask = empty_mask(
             MaskUnits::UserSpaceOnUse,
             RegionValue::Number(0.0),
@@ -909,8 +823,7 @@ mod tests {
 
     #[test]
     fn mask_region_object_bounding_box_default_region() {
-        // The default mask region (-10%, -10%, 120%, 120%) is a fraction of the
-        // referencing element's bbox.
+        // The default mask region (-10%, -10%, 120%, 120%) is a fraction of the referencing element's bbox.
         let mask = empty_mask(
             MaskUnits::ObjectBoundingBox,
             RegionValue::Percent(-0.1),
@@ -928,8 +841,7 @@ mod tests {
 
     #[test]
     fn mask_region_object_bounding_box_number_is_fraction() {
-        // Under `objectBoundingBox`, a bare `<number>` is also a fraction of the
-        // bbox (e.g. 0.5 → half the width/height).
+        // Under `objectBoundingBox`, a bare `<number>` is also a fraction of the bbox (e.g.
         let mask = empty_mask(
             MaskUnits::ObjectBoundingBox,
             RegionValue::Number(0.0),

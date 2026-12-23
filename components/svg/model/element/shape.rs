@@ -3,21 +3,12 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG geometric shapes — a single module for all `<shape>` elements.
-//!
-//! SVG Geometric Shapes Reference: <https://www.w3.org/TR/SVG2/shapes.html>
-//!
-//! Shapes are pure data structs constructed directly from computed geometry
-//! in the layout integration layer.
 
 use crate::model::geometry::{PathData, Point};
 use crate::model::units::Length;
 use malloc_size_of_derive::MallocSizeOf;
 
 /// SVG `<rect>` element.
-///
-/// `rx`/`ry` are `Option<Length>`: `None` is SVG 2's `auto` value, resolved to
-/// a used radius against the sibling (or to `0` when both are `auto`) at render
-/// time.
 #[derive(Debug, Clone, Copy, MallocSizeOf)]
 pub struct Rectangle {
     pub x: Length,
@@ -40,10 +31,6 @@ pub struct Circle {
 }
 
 /// SVG `<ellipse>` element.
-///
-/// Like [`Rectangle`], `rx`/`ry` are `Option<Length>`: SVG 2 makes the radii
-/// support `auto`, so a single `auto` radius derives its used value from the
-/// other (producing a circle), while `auto`+`auto` disables rendering.
 #[derive(Debug, Clone, Copy, MallocSizeOf)]
 pub struct Ellipse {
     pub cx: Length,
@@ -98,10 +85,6 @@ pub enum Shape {
 
 impl Shape {
     /// The shape's `pathLength` presentation attribute, if specified.
-    ///
-    /// Every basic shape (and `<path>`) carries `pathLength`; it calibrates
-    /// distance-along-a-path computations (notably stroke dashing) against the
-    /// author-asserted total path length.
     pub fn path_length(&self) -> Option<f32> {
         match self {
             Shape::Rect(r) => r.path_length,
@@ -115,11 +98,6 @@ impl Shape {
     }
 
     /// The equivalent [`Rectangle`] for a rect/circle/ellipse, else `None`.
-    ///
-    /// A circle is first converted to an ellipse with equal radii, then both are
-    /// reduced to their bounding rectangle. Returns `None` for line, polyline,
-    /// polygon and path shapes, and for a degenerate circle/ellipse (non-positive
-    /// radius).
     pub fn to_rect(&self) -> Option<Rectangle> {
         match self {
             Shape::Rect(r) => Some(*r),
@@ -132,9 +110,6 @@ impl Shape {
 
 impl Rectangle {
     /// Resolve the `auto` corner radii to used values.
-    ///
-    /// SVG 2: both `rx`/`ry` `auto` resolve to `0`; a single `auto` radius
-    /// derives its used value from the other.
     pub fn resolved_radii(&self) -> (Length, Length) {
         (
             self.rx.or(self.ry).unwrap_or(Length::new(0.0)),
@@ -145,9 +120,6 @@ impl Rectangle {
 
 impl Ellipse {
     /// Resolve the `auto` radii to concrete used values.
-    ///
-    /// SVG 2: both `rx`/`ry` `auto` → `None` (no rendering); a single `auto`
-    /// radius derives its used value from the other (yielding a circle).
     pub fn resolved_radii(&self) -> Option<(Length, Length)> {
         match (self.rx, self.ry) {
             (Some(rx), Some(ry)) => Some((rx, ry)),
@@ -158,10 +130,6 @@ impl Ellipse {
     }
 
     /// Convert to an equivalent [`Rectangle`] with 100% corner radii.
-    ///
-    /// An ellipse is rendered as a rounded rectangle whose corner radii equal
-    /// the ellipse radii. Returns `None` when both radii are `auto` (nothing to
-    /// render) or when a resolved radius is non-positive (SVG 2 error handling).
     pub fn to_rect(&self) -> Option<Rectangle> {
         let (rx, ry) = self.resolved_radii()?;
         if rx.get() <= 0.0 || ry.get() <= 0.0 {

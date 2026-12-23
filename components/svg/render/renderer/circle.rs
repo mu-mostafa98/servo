@@ -8,10 +8,6 @@ use crate::model::element::shape::Circle;
 use crate::render::renderer::{Render, RenderContext};
 
 /// Renders an SVG `<circle>`.
-///
-/// LSP contract:
-/// - Delegates to [`Ellipse::render`] with `rx = ry = r`.
-/// - All LSP invariants are preserved through the delegation chain.
 impl Render for Circle {
     fn render(&self, ctx: &mut RenderContext) {
         self.to_ellipse().render(ctx);

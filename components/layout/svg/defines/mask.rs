@@ -42,10 +42,7 @@ impl DefinitionParser for MaskParser {
                 _ => None,
             })
             .unwrap_or(MaskContentUnits::UserSpaceOnUse);
-        // The mask region attributes are `<number-or-percentage>`. A `%` suffix
-        // becomes a bbox fraction; a bare number is kept as a length whose
-        // meaning is decided later by `maskUnits` (a bounding-box fraction under
-        // the default `objectBoundingBox`, user units otherwise).
+        // The mask region attributes are `<number-or-percentage>`.
         let get_region = |attr: &str, default: RegionValue| -> RegionValue {
             element
                 .attribute_as_str(&ns!(), &LocalName::from(attr))
@@ -66,10 +63,7 @@ impl DefinitionParser for MaskParser {
         let y = get_region("y", RegionValue::Percent(-0.1));
         let width = get_region("width", RegionValue::Percent(1.2));
         let height = get_region("height", RegionValue::Percent(1.2));
-        // `maskUnits` controls how a *bare number* in the mask region
-        // x/y/width/height is interpreted (user units vs bbox fraction); a `%`
-        // suffix is always a bounding-box fraction regardless of this value.
-        // Defaults to `objectBoundingBox`.
+        // `maskUnits` controls how a *bare number* in the mask region x/y/width/height is interpreted (user units vs bbox fraction); a `%` suffix is always a ...
         let mask_units = match element
             .attribute_as_str(&ns!(), &local_name!("maskUnits"))
             .as_deref()
@@ -78,10 +72,7 @@ impl DefinitionParser for MaskParser {
             _ => MaskUnits::ObjectBoundingBox,
         };
         let children = collect_def_content(node, builder);
-        // An empty `<mask>` is still a valid mask — it is all-transparent, so it
-        // hides the masked element entirely (Chrome does this). Register it with
-        // an empty content root so the renderer can distinguish it from a broken
-        // reference (which instead means "no mask").
+        // An empty `<mask>` is still a valid mask — it is all-transparent, so it hides the masked element entirely (Chrome does this).
         Some((
             id,
             MaskDef {

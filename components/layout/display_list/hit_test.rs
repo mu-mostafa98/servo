@@ -358,12 +358,7 @@ impl Fragment {
     }
 }
 
-/// Hit-test a [`SvgFragment`], so that `:hover` and pointer events can target
-/// the SVG shapes underneath the point.
-///
-/// SVG content is painted inside the fragment's rect; the point is mapped from
-/// layout space into the SVG's own coordinate space (relative to the rect
-/// origin) and resolved against the topmost filled shape.
+/// Hit-test a [`SvgFragment`], so that `:hover` and pointer events can target the SVG shapes underneath the point.
 fn hit_test_svg(
     svg_fragment: &SvgFragment,
     state: &TraversalState,
@@ -397,14 +392,12 @@ fn hit_test_svg(
         return false;
     };
 
-    // Map the point into the SVG viewport (relative to its top-left, in
-    // CSS px) and ask the engine for the topmost filled shape underneath.
+    // Map the point into the SVG viewport (relative to its top-left, in CSS px) and ask the engine for the topmost filled shape underneath.
     let point_in_svg = (point_in_spatial_node - fragment_rect.min).to_point();
     let Some(source_node) =
         servo_svg::hit_test_svg_tree(svg_tree, point_in_svg, fragment_rect.size())
     else {
-        // Blank area inside the SVG: the `<svg>` element itself is the target,
-        // like any other replaced-element box (matching Chrome).
+        // Blank area inside the SVG: the `<svg>` element itself is the target, like any other replaced-element box (matching Chrome).
         if let Some(tag) = svg_fragment.base.tag {
             hit_test.items.push(HitTestResultItem {
                 node: tag.node,
@@ -421,8 +414,7 @@ fn hit_test_svg(
         cursor: cursor(style.get_inherited_ui().cursor.keyword, Cursor::Default),
     });
 
-    // Keep searching — the walk is back-to-front and an SVG may not fully cover
-    // its rect, so a fragment painted above this one may still win.
+    // Keep searching — the walk is back-to-front and an SVG may not fully cover its rect, so a fragment painted above this one may still win.
     false
 }
 

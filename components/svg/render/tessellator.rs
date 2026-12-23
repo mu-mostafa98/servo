@@ -3,15 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Polygon tessellation + scanline rasterization.
-//!
-//! Tessellates a polygon into triangles using [lyon](https://docs.rs/lyon/),
-//! then renders each triangle via scanline rasterization: for each Y scanline,
-//! the horizontal span inside the triangle is computed and drawn with a
-//! [`push_rect`] call.
-//!
-//! This approach uses only [`push_rect`] which is known to work correctly
-//! in WebRender, avoiding `define_clip_image_mask` which requires a
-//! valid `ImageKey` to function as a polygon clip.
 
 use lyon::math::Point as LyonPoint;
 use lyon::path::polygon::Polygon;
@@ -79,10 +70,6 @@ pub(crate) enum FillStyle<'a> {
 
 
 /// Tessellate a closed polygon into a list of triangles.
-///
-/// Returns `(vertices, indices)` where every three consecutive indices
-/// form one triangle.  Returns `None` when the polygon has fewer than
-/// 3 vertices or the tessellator fails.
 fn tessellate_to_triangles(
     points: &[LyonPoint],
     fill_rule: FillRule,
@@ -130,10 +117,6 @@ impl FillVertexConstructor<LyonPoint> for PosCtor {
 
 
 /// Fill an arbitrary polygon using lyon tessellation + scanline rasterization.
-///
-/// `points` must already be shifted into WebRender layout-space coordinates.
-/// `fill_rule` controls how overlapping regions are resolved.
-/// `fill` describes the color (solid or gradient) to apply.
 pub(crate) fn tessellate_polygon(
     points: &[LyonPoint],
     fill_rule: FillRule,
@@ -147,12 +130,7 @@ pub(crate) fn tessellate_polygon(
     }
 }
 
-/// Tessellate one or more closed contours — the first is the outer boundary and
-/// any following ones are holes — and fill them via scanline rasterization.
-///
-/// This is the multi-contour variant of [`tessellate_polygon`], used for
-/// `shape-rendering="crispEdges"` strokes where a ring (outer + inner outline)
-/// must be filled with aliased, snapped spans.
+/// Tessellate one or more closed contours — the first is the outer boundary and any following ones are holes — and fill them via scanline rasterization.
 pub(crate) fn tessellate_contours(
     contours: &[&[LyonPoint]],
     fill_rule: FillRule,
@@ -236,13 +214,6 @@ fn scanline_fill_triangles(
 }
 
 /// Fill a single triangle — for each Y scanline, emit a [`push_rect`] span.
-///
-/// Uses the classic edge-crossing scanline algorithm (see
-/// [`triangle_span_at`]), which is robust against the degenerate
-/// (nearly-flat) sliver triangles that lyon emits for curved rings: the
-/// previous top/mid/bottom slope interpolation computed `1/(mid.y - bot.y)`
-/// for two vertices whose Y differs only by floating-point rounding of
-/// `sin(π)`, producing a near-infinite slope and a spurious full-width span.
 fn scanline_fill_triangle(
     v0: LyonPoint,
     v1: LyonPoint,
@@ -267,15 +238,7 @@ fn scanline_fill_triangle(
     }
 }
 
-/// Compute the horizontal span `(x_left, x_right)` of a triangle at the
-/// scanline whose vertical center is `center`.  Returns `None` when the
-/// scanline does not cross the triangle's interior (at or beyond a vertex).
-///
-/// Each edge is intersected with the horizontal line using a half-open test
-/// `lo <= center < hi`: a vertex shared by two edges is counted exactly once,
-/// and a zero-height (horizontal) edge never matches — so the interpolation
-/// divisor is always well-conditioned and can never blow up into a spurious
-/// full-width span.
+/// Compute the horizontal span `(x_left, x_right)` of a triangle at the scanline whose vertical center is `center`.
 fn triangle_span_at(
     v0: LyonPoint,
     v1: LyonPoint,
@@ -399,11 +362,9 @@ fn emit_scanline_span(
                 let cell_x = cx + cw / 2.0;
                 let dx = cell_x - fx;
                 let dy = center - fy;
-                // Normalized elliptical distance: `1.0` on the outer ellipse
-                // (§13.2.2 non-uniform bounding-box scaling).
+                // Normalized elliptical distance: `1.0` on the outer ellipse (§13.2.2 non-uniform bounding-box scaling).
                 let d = ((dx / rx).powi(2) + (dy / ry).powi(2)).sqrt();
-                // `t` maps distance through the focal radius: points inside
-                // the focal disk get the first stop color.
+                // `t` maps distance through the focal radius: points inside the focal disk get the first stop color.
                 let fr_norm = fr / rx.min(*ry);
                 let t = if d <= fr_norm {
                     0.0
@@ -442,12 +403,7 @@ fn emit_scanline_span(
             ox,
             oy,
         } => {
-            // Render pattern shapes using proper shape.render() calls,
-            // grouped by tile column and clipped to the polygon
-            // boundary per scanline.  This matches the quality of the
-            // rect-based pattern path (pixel-perfect rounded rects for
-            // circles) instead of the blocky per-pixel evaluation the
-            // old code produced.
+            // Render pattern shapes using proper shape.render() calls, grouped by tile column and clipped to the polygon boundary per scanline.
             let row = ((center - oy) / tile_h).floor() as i32;
             let col_start = ((x_left - ox) / tile_w).floor() as i32;
             let col_end = ((x_right - ox) / tile_w).ceil() as i32;
@@ -464,8 +420,7 @@ fn emit_scanline_span(
                     continue;
                 }
 
-                // Clip this tile's rendering to the scanline span
-                // that falls inside the polygon.
+                // Clip this tile's rendering to the scanline span that falls inside the polygon.
                 let clip_bounds = LayoutRect::from_origin_and_size(
                     LayoutPoint::new(span_x0, yf),
                     LayoutSize::new(span_x1 - span_x0, 1.0),
@@ -502,9 +457,7 @@ fn emit_scanline_span(
 }
 
 
-/// Epsilon for comparing two colors as "close enough to merge" in the RLE
-/// scanline optimization.  Prevents excessive `push_rect` calls when gradient
-/// colors barely change between adjacent 4px cells.
+/// Epsilon for comparing two colors as "close enough to merge" in the RLE scanline optimization.
 const COLOR_MERGE_EPSILON: f32 = 1.0 / 256.0;
 
 /// Return `true` if two colors are close enough to merge into a single rect.
@@ -515,9 +468,7 @@ fn colors_nearly_equal(a: &ColorF, b: &ColorF) -> bool {
         (a.a - b.a).abs() <= COLOR_MERGE_EPSILON
 }
 
-/// Emit a single `push_rect` for a merged gradient segment (one or more
-/// adjacent cells with the same evaluated color).  Reduces WebRender
-/// draw-call count compared to emitting one rect per 4px cell.
+/// Emit a single `push_rect` for a merged gradient segment (one or more adjacent cells with the same evaluated color).
 fn emit_gradient_rect(x_start: f32, x_end: f32, y: f32, color: &ColorF, ctx: &mut RenderContext) {
     let w = x_end - x_start;
     if w <= 0.0 {
@@ -543,8 +494,7 @@ mod tests {
     use super::{tessellate_contours_to_triangles, triangle_span_at};
     use crate::model::style::FillRule;
 
-    /// A normal triangle: `triangle_span_at` must return the correct span
-    /// (a left/right crossing pair) for a scanline through its interior.
+    /// A normal triangle: `triangle_span_at` must return the correct span (a left/right crossing pair) for a scanline through its interior.
     #[test]
     fn span_through_triangle_interior() {
         let v0 = LyonPoint::new(0.0, 0.0);
@@ -555,10 +505,7 @@ mod tests {
         assert!((r - 7.5).abs() < 1e-4, "right = {r}");
     }
 
-    /// The degenerate sliver triangle lyon emits for a ring: two vertices share
-    /// a Y differing only by `sin(π)` rounding. `triangle_span_at` must never
-    /// blow up into a huge span — the scanline beyond its bottom is `None`, and
-    /// the span stays within the triangle's x-extent.
+    /// The degenerate sliver triangle lyon emits for a ring: two vertices share a Y differing only by `sin(π)` rounding.
     #[test]
     fn sliver_triangle_does_not_explode() {
         let v0 = LyonPoint::new(34.1011, 47.9416);
@@ -570,9 +517,7 @@ mod tests {
         assert!(l >= 30.0 && r <= 34.2, "span = ({l}, {r})");
     }
 
-    /// A concentric-circle ring (outer r=25, inner r=21) tessellates to finite
-    /// triangles fully inside the ring's bounding box, and no scanline span
-    /// produced by `triangle_span_at` leaves that box.
+    /// A concentric-circle ring (outer r=25, inner r=21) tessellates to finite triangles fully inside the ring's bounding box, and no scanline span produced ...
     #[test]
     fn ring_tessellation_stays_in_bounds() {
         let circle = |cx: f32, cy: f32, r: f32, n: usize| -> Vec<LyonPoint> {

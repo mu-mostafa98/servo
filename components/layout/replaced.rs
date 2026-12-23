@@ -161,9 +161,7 @@ pub(crate) enum ReplacedContentKind {
     IFrame(IFrameInfo),
     Canvas(CanvasInfo),
     Video(VideoInfo),
-    /// An SVG rasterized through the image cache (the resvg path). Used when
-    /// `layout_servo_svg_enabled` is false; with the pref enabled, inline
-    /// SVG is rendered directly from its render tree via [`Self::Svg`].
+    /// An SVG rasterized through the image cache (the resvg path).
     SVGElement {
         vector_image: Option<VectorImage>,
         has_viewbox: bool,
@@ -304,11 +302,7 @@ impl ReplacedContents {
         };
 
         if pref!(layout_servo_svg_enabled) {
-            // Feed the resolved viewport dimensions (already computed from the
-            // `width`/`height` presentation attributes above) into the tree so
-            // percentage resolution uses the actual viewport, not re-parsed raw
-            // attributes. Fall back to the SVG initial viewport (300×150) when
-            // neither attribute resolves to a length.
+            // Feed the resolved viewport dimensions (already computed from the `width`/`height` presentation attributes above) into the tree so percentage ...
             let viewport_width = width.map(|w| w.px()).unwrap_or(300.0);
             let viewport_height = height.map(|h| h.px()).unwrap_or(150.0);
             let render_tree =
@@ -316,8 +310,7 @@ impl ReplacedContents {
             return (ReplacedContentKind::Svg(render_tree), natural_size);
         }
 
-        // Legacy resvg path (the default while the pref is off): serialize the
-        // `<svg>` to a data URL and rasterize it through the image cache.
+        // Legacy resvg path (the default while the pref is off): serialize the `<svg>` to a data URL and rasterize it through the image cache.
         let svg_source = match svg_data.source {
             None => {
                 // The SVGSVGElement is not yet serialized, so we add it to a list

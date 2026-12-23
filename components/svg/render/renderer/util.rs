@@ -2,8 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! Shared rendering helpers — color conversion, clip chain utilities,
-//! stroke width adjustment, and rendering hint resolution.
+//! Shared rendering helpers — color conversion, clip chain utilities, stroke width adjustment, and rendering hint resolution.
 
 use svgtypes::Color as SvgColor;
 use webrender_api::units::LayoutRect;
@@ -13,8 +12,6 @@ use crate::model::style::{ColorInterpolation, FillRule, NodeStyle, ShapeRenderin
 use crate::render::renderer::render_trait::RenderContext;
 
 /// Epsilon threshold for treating a vector length as zero.
-/// Used to guard against division-by-zero in gradient projection
-/// and zero-length line detection.
 pub(crate) const ZERO_LENGTH_EPSILON: f32 = 0.001;
 
 /// Construct a [`CommonItemProperties`] from an origin-space rect and clip info.
@@ -45,8 +42,7 @@ pub(crate) fn non_scaling_stroke_style(style: &NodeStyle) -> bool {
     )
 }
 
-/// The total user-space → screen scale per axis: the accumulated transform
-/// scale times the viewBox → viewport scale, clamped away from zero.
+/// The total user-space → screen scale per axis: the accumulated transform scale times the viewBox → viewport scale, clamped away from zero.
 fn total_scale_xy(ctx: &RenderContext) -> (f32, f32) {
     let (tx, ty) = ctx.accumulated_scale;
     let (vx, vy) = ctx.viewbox_scale;
@@ -54,10 +50,6 @@ fn total_scale_xy(ctx: &RenderContext) -> (f32, f32) {
 }
 
 /// Return the effective stroke width, adjusted for `vector-effect: non-scaling-stroke`.
-///
-/// This is the scalar form, used by strokes that can only carry a single width
-/// (line segments, polyline decomposition, crisp-edge rasters). It compensates
-/// with the largest axis scale, which is correct for uniform scaling.
 pub(crate) fn effective_stroke_width(ctx: &RenderContext, width: f32) -> f32 {
     if non_scaling_stroke(ctx) {
         let (sx, sy) = total_scale_xy(ctx);
@@ -66,14 +58,7 @@ pub(crate) fn effective_stroke_width(ctx: &RenderContext, width: f32) -> f32 {
     width
 }
 
-/// Return per-axis effective stroke widths `(x, y)` for `vector-effect:
-/// non-scaling-stroke`, to be used by `push_border` on rectangles and rounded
-/// rectangles / ellipses.
-///
-/// A non-uniform transform (e.g. `scale(2, 0.6)`) scales vertical edges by the
-/// x factor and horizontal edges by the y factor, so the two directions must be
-/// compensated independently for the stroke to stay constant in screen space.
-/// Without `non-scaling-stroke`, both are just the raw width.
+/// Return per-axis effective stroke widths `(x, y)` for `vector-effect: non-scaling-stroke`, to be used by `push_border` on rectangles and rounded ...
 pub(crate) fn effective_stroke_widths(ctx: &RenderContext, width: f32) -> (f32, f32) {
     if non_scaling_stroke(ctx) {
         let (sx, sy) = total_scale_xy(ctx);
@@ -93,8 +78,7 @@ pub(crate) fn to_colorf(c: &SvgColor) -> ColorF {
     )
 }
 
-/// Convert a [`ClipChainId`] to an [`Option`], returning `None` for
-/// [`ClipChainId::INVALID`] and `Some(id)` otherwise.
+/// Convert a [`ClipChainId`] to an [`Option`], returning `None` for [`ClipChainId::INVALID`] and `Some(id)` otherwise.
 pub(crate) fn clip_chain_option(id: ClipChainId) -> Option<ClipChainId> {
     if id == ClipChainId::INVALID {
         None
@@ -132,9 +116,7 @@ pub(crate) fn shape_rendering_value(
     }
 }
 
-/// Whether the current context requests `shape-rendering="crispEdges"`,
-/// which asks the renderer to disable anti-aliasing in favour of sharp,
-/// aliased edges.
+/// Whether the current context requests `shape-rendering="crispEdges"`, which asks the renderer to disable anti-aliasing in favour of sharp, aliased ...
 pub(crate) fn crisp_edges(ctx: &RenderContext) -> bool {
     matches!(
         ctx.style

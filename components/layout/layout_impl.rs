@@ -119,12 +119,7 @@ static HTML_MODE_CSS: &[u8] = include_bytes!("./stylesheets/html-mode.css");
 /// A CSS file to style the Servo browser.
 static SERVO_CSS: &[u8] = include_bytes!("./stylesheets/servo.css");
 
-/// An override stylesheet that lets SVG children participate in the SVG
-/// engine's own layout instead of being hidden by `servo.css`.
-///
-/// Shadows `svg > * { display: none; }` in `servo.css` (same specificity, later
-/// UA stylesheet wins). If that rule's selector ever changes, this selector
-/// must change with it.
+/// An override stylesheet that lets SVG children participate in the SVG engine's own layout instead of being hidden by `servo.css`.
 static SERVO_SVG_CSS: &[u8] = b"svg > * { display: inline; }";
 
 /// A CSS file to style the presentational hints.
@@ -216,13 +211,10 @@ pub struct LayoutThread {
     // image data, or an error if the image cache failed to load/decode the image.
     resolved_images_cache: Arc<RwLock<HashMap<ServoUrl, CachedImageOrError>>>,
 
-    /// A persistent cache of clean SVG render subtrees, reused across reflows
-    /// for incremental SVG build (Level 2; see [`crate::svg::SvgSubtreeCache`]).
+    /// A persistent cache of clean SVG render subtrees, reused across reflows for incremental SVG build (Level 2; see [`crate::svg::SvgSubtreeCache`]).
     svg_subtree_cache: Arc<RwLock<crate::svg::SvgSubtreeCache>>,
 
-    /// A persistent cache of CPU-rasterized SVG shape pixels, so unchanged
-    /// shapes are not re-rasterized on every display-list build (see
-    /// [`crate::raster_cache::RasterCacheImpl`]).
+    /// A persistent cache of CPU-rasterized SVG shape pixels, so unchanged shapes are not re-rasterized on every display-list build (see ...
     raster_cache: Arc<crate::raster_cache::RasterCacheImpl>,
 
     /// The executors for paint worklets.

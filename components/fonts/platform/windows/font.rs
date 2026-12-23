@@ -371,9 +371,7 @@ impl PlatformFontMethods for PlatformFont {
     }
 
     fn glyph_outline(&self, glyph_id: GlyphId, font_size_px: f32) -> Option<Vec<Vec<(f32, f32)>>> {
-        // GetGlyphRunOutline returns the geometry in DIPs (1 DIP == 1 CSS px for
-        // a 96 dpi layout), so passing the CSS-pixel font size yields outlines in
-        // the same user-space units as the shaped glyph advances.
+        // GetGlyphRunOutline returns the geometry in DIPs (1 DIP == 1 CSS px for a 96 dpi layout), so passing the CSS-pixel font size yields outlines in the ...
         let data = Rc::new(RefCell::new(GlyphOutlineData::default()));
         let collector = GlyphOutlineCollector {
             data: Rc::clone(&data),
@@ -416,8 +414,7 @@ impl PlatformFontMethods for PlatformFont {
 /// Tolerance, in pixels, for flattening glyph outlines into line segments.
 const GLYPH_OUTLINE_FLATTEN_TOLERANCE: f32 = 0.25;
 
-/// Shared, mutable storage populated by [`GlyphOutlineCollector`] while
-/// DirectWrite walks the glyph outline.
+/// Shared, mutable storage populated by [`GlyphOutlineCollector`] while DirectWrite walks the glyph outline.
 #[derive(Default)]
 struct GlyphOutlineData {
     contours: Vec<Vec<(f32, f32)>>,
@@ -425,10 +422,7 @@ struct GlyphOutlineData {
     start: Option<(f32, f32)>,
 }
 
-/// Adapts DirectWrite's `ID2D1SimplifiedGeometrySink` callbacks into flattened
-/// contours. `GetGlyphRunOutline` already emits points in a y-down space
-/// (glyph above the baseline is negative y), matching SVG's y-down user space,
-/// so the coordinates are used as-is without a y flip.
+/// Adapts DirectWrite's `ID2D1SimplifiedGeometrySink` callbacks into flattened contours.
 struct GlyphOutlineCollector {
     data: Rc<RefCell<GlyphOutlineData>>,
 }
@@ -475,8 +469,7 @@ impl OutlineBuilder for GlyphOutlineCollector {
     }
 }
 
-/// Recursively flatten a cubic Bézier into line segments, appending every
-/// endpoint after `p0` to `out`.
+/// Recursively flatten a cubic Bézier into line segments, appending every endpoint after `p0` to `out`.
 fn flatten_cubic(
     p0: (f32, f32),
     p1: (f32, f32),

@@ -18,8 +18,7 @@ pub enum GradientDef {
 }
 
 impl GradientDef {
-    /// The referenced gradient id (via `href`/`xlink:href`), without the `#`
-    /// prefix. `None` when this gradient stands alone.
+    /// The referenced gradient id (via `href`/`xlink:href`), without the `#` prefix.
     pub fn href(&self) -> Option<&str> {
         match self {
             GradientDef::Linear(lg) => lg.href.as_deref(),
@@ -43,8 +42,7 @@ impl GradientDef {
         }
     }
 
-    /// The `color-interpolation` value authored on the gradient element
-    /// (`auto` means "inherit from the referencing shape").
+    /// The `color-interpolation` value authored on the gradient element (`auto` means "inherit from the referencing shape").
     pub fn color_interpolation(&self) -> ColorInterpolation {
         match self {
             GradientDef::Linear(lg) => lg.color_interpolation,
@@ -181,14 +179,7 @@ impl GradientLength {
     }
 }
 
-/// Records which `<linearGradient>`/`<radialGradient>` attributes were
-/// explicitly authored on the element (vs. left unspecified).
-///
-/// Unspecified attributes are inherited from a `href`-referenced gradient per
-/// the SVG spec. Set during gradient parsing and consumed during `href`
-/// resolution so an inherited value can be told apart from a locally-defaulted
-/// one (which matters for `fx`/`fy`, whose default is the gradient's own
-/// `cx`/`cy` rather than a constant).
+/// Records which `<linearGradient>`/`<radialGradient>` attributes were explicitly authored on the element (vs.
 #[derive(Debug, Clone, Copy, Default, MallocSizeOf)]
 pub struct GradientExplicit {
     pub x1: bool,
@@ -213,8 +204,6 @@ pub struct GradientExplicit {
 pub struct LinearGradient {
     pub id: String,
     /// Referenced gradient id (via `href`/`xlink:href`), without the `#` prefix.
-    /// Unspecified attributes (geometry, units, spread, transform, stops) are
-    /// inherited from the referenced gradient during `href` resolution.
     pub href: Option<String>,
     pub x1: GradientLength,
     pub y1: GradientLength,
@@ -226,8 +215,7 @@ pub struct LinearGradient {
     pub transform: Vec<TransformOp>,
     /// How the gradient extends beyond its stop range.
     pub spread_method: SpreadMethod,
-    /// The `color-interpolation` value authored on the gradient element
-    /// (`auto` defers to the referencing shape's property).
+    /// The `color-interpolation` value authored on the gradient element (`auto` defers to the referencing shape's property).
     pub color_interpolation: ColorInterpolation,
     /// Which attributes were explicitly specified (see [`GradientExplicit`]).
     pub explicit: GradientExplicit,
@@ -238,17 +226,13 @@ pub struct LinearGradient {
 pub struct RadialGradient {
     pub id: String,
     /// Referenced gradient id (via `href`/`xlink:href`), without the `#` prefix.
-    /// Unspecified attributes (geometry, units, spread, transform, stops) are
-    /// inherited from the referenced gradient during `href` resolution.
     pub href: Option<String>,
     pub cx: GradientLength,
     pub cy: GradientLength,
     pub r: GradientLength,
     pub fx: GradientLength,
     pub fy: GradientLength,
-    /// Focal radius (`fr`): radius of the focal circle. `0` means the focal
-    /// point is a point; a positive value renders a solid disk of the first
-    /// stop color around the focal point.
+    /// Focal radius (`fr`): radius of the focal circle.
     pub fr: GradientLength,
     pub units: GradientUnits,
     pub stops: Vec<GradientStop>,
@@ -256,8 +240,7 @@ pub struct RadialGradient {
     pub transform: Vec<TransformOp>,
     /// How the gradient extends beyond its stop range.
     pub spread_method: SpreadMethod,
-    /// The `color-interpolation` value authored on the gradient element
-    /// (`auto` defers to the referencing shape's property).
+    /// The `color-interpolation` value authored on the gradient element (`auto` defers to the referencing shape's property).
     pub color_interpolation: ColorInterpolation,
     /// Which attributes were explicitly specified (see [`GradientExplicit`]).
     pub explicit: GradientExplicit,

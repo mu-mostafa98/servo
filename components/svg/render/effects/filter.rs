@@ -2,14 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! SVG filter resolution — converts `<filter>` primitive references
-//! into a WebRender SVG filter graph ([`FilterOp::SVGFE*`]).
-//!
-//! **Single responsibility:** given a render node and its filter
-//! definitions, produce the list of WebRender filter operations as a
-//! source-graphic-anchored DAG. No tree walking beyond computing the node's
-//! local bounding box (needed to resolve the `objectBoundingBox` filter
-//! region), no display list management beyond filter op construction.
+//! SVG filter resolution — converts `<filter>` primitive references into a WebRender SVG filter graph ([`FilterOp::SVGFE*`]).
 
 use std::collections::HashMap;
 
@@ -26,9 +19,7 @@ use crate::model::document::{
 };
 use crate::model::element::{SvgNode, SvgTag};
 
-/// A resolved filter: the WebRender graph ops plus the parallel `FilterData`
-/// list consumed by `SVGFEComponentTransfer` nodes (one entry per component
-/// transfer op, in emission order).
+/// A resolved filter: the WebRender graph ops plus the parallel `FilterData` list consumed by `SVGFEComponentTransfer` nodes (one entry per component ...
 pub(crate) struct FilterOps {
     pub ops: Vec<FilterOp>,
     pub datas: Vec<FilterData>,
@@ -62,8 +53,7 @@ fn two_input_node(input1: i16, input2: i16, subregion: LayoutRect) -> FilterOpGr
     }
 }
 
-/// A graph node with no inputs (SourceGraphic / feFlood, which synthesize
-/// their content).
+/// A graph node with no inputs (SourceGraphic / feFlood, which synthesize their content).
 fn no_input_node(subregion: LayoutRect) -> FilterOpGraphNode {
     FilterOpGraphNode {
         linear: false,
@@ -77,10 +67,7 @@ fn no_input_node(subregion: LayoutRect) -> FilterOpGraphNode {
     }
 }
 
-/// Convert an SVG `<feColorMatrix>` matrix from its spec row-major layout
-/// (4 output rows × 5 input columns, the `a0..a19` order) into WebRender's
-/// 5×4 transposed layout (`matrix[input*4 + output]`), which is what
-/// [`FilterOp::SVGFEColorMatrix`] expects.
+/// Convert an SVG `<feColorMatrix>` matrix from its spec row-major layout (4 output rows × 5 input columns, the `a0..a19` order) into WebRender's 5×4 ...
 fn transpose_color_matrix(m: &[f32; 20]) -> [f32; 20] {
     let mut t = [0.0f32; 20];
     for row in 0..4 {
@@ -92,14 +79,6 @@ fn transpose_color_matrix(m: &[f32; 20]) -> [f32; 20] {
 }
 
 /// Resolve an `in`/`in2` filter input name to a buffer index in the op list.
-///
-/// * `None` (attribute absent) → `fallback` (the previous result for `in1`,
-///   `SourceGraphic` for `in2`).
-/// * `SourceGraphic` → 0, `SourceAlpha` → 1 (the two nodes emitted upfront).
-/// * `BackgroundImage`/`BackgroundAlpha`/`FillPaint`/`StrokePaint` are not
-///   produced by this renderer, so they degrade to `SourceGraphic`.
-/// * Any other name → a lookup in `result_map`; an unknown result name is a
-///   broken reference, so it also degrades to `fallback`.
 fn resolve_input(
     name: &Option<String>,
     result_map: &HashMap<String, i16>,
@@ -117,8 +96,7 @@ fn resolve_input(
     }
 }
 
-/// Convert a single channel transfer function into WebRender's
-/// (`func_type`, `values`) representation.
+/// Convert a single channel transfer function into WebRender's (`func_type`, `values`) representation.
 fn transfer_func_to_wr(func: &ComponentTransferFunc) -> (ComponentTransferFuncType, Vec<f32>) {
     match func {
         ComponentTransferFunc::Identity => (ComponentTransferFuncType::Identity, Vec::new()),
@@ -153,9 +131,7 @@ fn component_transfer_data(ct: &ComponentTransfer) -> FilterData {
     }
 }
 
-/// The node's axis-aligned bounding box in local coordinates, used to resolve
-/// `objectBoundingBox`-relative regions (filter region, clip-path and mask
-/// content). Zero for nodes with no geometric extent.
+/// The node's axis-aligned bounding box in local coordinates, used to resolve `objectBoundingBox`-relative regions (filter region, clip-path and mask ...
 pub(crate) fn node_local_bounds(node: &SvgNode) -> LayoutRect {
     match &node.tag {
         SvgTag::Shape(shape) => shape.local_bounds(),
@@ -190,14 +166,7 @@ pub(crate) fn node_local_bounds(node: &SvgNode) -> LayoutRect {
     }
 }
 
-/// Compute a single primitive's subregion in the spatial space the filter ops
-/// live in (the node's local space translated by `origin`).
-///
-/// Per spec (Filter Effects §Filter primitive subregion), a `<percentage>` on
-/// a primitive coordinate is resolved against the filter region, while a bare
-/// `<number>` consults `primitiveUnits`: user units under `userSpaceOnUse`, a
-/// bounding-box fraction under `objectBoundingBox`. `None` means the filter
-/// region's own edge/size (the default `0% 0% 100% 100%` subregion).
+/// Compute a single primitive's subregion in the spatial space the filter ops live in (the node's local space translated by `origin`).
 fn primitive_subregion(
     node: &FilterPrimitiveNode,
     filter_def: &FilterDef,
@@ -205,9 +174,7 @@ fn primitive_subregion(
     region: LayoutRect,
     origin: LayoutPoint,
 ) -> LayoutRect {
-    // Resolve a start coordinate (x/y): `None` → the filter region edge, a
-    // percentage → a fraction of the filter region, a number → user units
-    // from the filter region edge, or a bbox fraction under objectBoundingBox.
+    // Resolve a start coordinate (x/y): `None` → the filter region edge, a percentage → a fraction of the filter region, a number → user units from the ...
     let start = |value: Option<RegionValue>, region_min: f32, region_size: f32, bbox_min: f32, bbox_size: f32| {
         match value {
             None => region_min,
@@ -218,9 +185,7 @@ fn primitive_subregion(
             },
         }
     };
-    // Resolve a size (width/height): `None` → the filter region size, a
-    // percentage → a fraction of the filter region, a number → user units or
-    // a bbox fraction.
+    // Resolve a size (width/height): `None` → the filter region size, a percentage → a fraction of the filter region, a number → user units or a bbox ...
     let size = |value: Option<RegionValue>, region_size: f32, bbox_size: f32| {
         match value {
             None => region_size,
@@ -257,13 +222,7 @@ fn primitive_subregion(
     )
 }
 
-/// Resolve the `<filter>` region (`x`/`y`/`width`/`height`) against the
-/// referencing element's bounding box into a local-space rect.
-///
-/// A `<percentage>` is always a fraction of the bounding box. A bare
-/// `<number>` consults `filterUnits`: a bounding-box fraction under
-/// `objectBoundingBox` (the default), or a user-unit coordinate under
-/// `userSpaceOnUse`.
+/// Resolve the `<filter>` region (`x`/`y`/`width`/`height`) against the referencing element's bounding box into a local-space rect.
 fn filter_region_rect(filter_def: &FilterDef, bbox: LayoutRect) -> LayoutRect {
     let start = |value: RegionValue, bbox_min: f32, bbox_size: f32| -> f32 {
         match value {
@@ -295,16 +254,7 @@ fn filter_region_rect(filter_def: &FilterDef, bbox: LayoutRect) -> LayoutRect {
     )
 }
 
-/// If the node references a filter, return the resolved WebRender SVG filter
-/// graph (ops + component-transfer data). Returns `None` when no filter is
-/// present, the referenced filter definition is missing, or the filter resolves
-/// to an empty op list.
-///
-/// `origin` is the node's `cur_origin`: the translation that maps the node's
-/// local coordinate space into the current spatial node's space (where the
-/// filter stacking context and the primitives live). The filter region is
-/// computed in the node's local space and then translated by `origin` so the
-/// subregions line up with where the node is actually drawn.
+/// If the node references a filter, return the resolved WebRender SVG filter graph (ops + component-transfer data).
 pub(crate) fn get_filter_ops(
     node: &SvgNode,
     origin: LayoutPoint,
@@ -320,18 +270,14 @@ pub(crate) fn get_filter_ops(
     }
 
     let bbox = node_local_bounds(node);
-    // Filter region in the node's local space: the object bbox expanded by the
-    // `<filter>` x/y/width/height (fractions under the default `filterUnits`).
-    // A degenerate bbox (empty geometry) falls back to a unit region so
-    // WebRender does not drop the graph.
+    // Filter region in the node's local space: the object bbox expanded by the `<filter>` x/y/width/height (fractions under the default `filterUnits`).
     let region_local = filter_region_rect(filter_def, bbox);
     let region_local = if region_local.size().width > 0.0 && region_local.size().height > 0.0 {
         region_local
     } else {
         LayoutRect::from_origin_and_size(LayoutPoint::zero(), LayoutSize::new(1.0, 1.0))
     };
-    // The same region translated into the current spatial space, where the
-    // SourceGraphic/SourceAlpha nodes live.
+    // The same region translated into the current spatial space, where the SourceGraphic/SourceAlpha nodes live.
     let region = LayoutRect::from_origin_and_size(
         LayoutPoint::new(
             origin.x + region_local.min.x,
@@ -342,8 +288,7 @@ pub(crate) fn get_filter_ops(
 
     let mut ops = Vec::with_capacity(filter_def.primitives.len() + 2);
     let mut datas: Vec<FilterData> = Vec::new();
-    // Node 0: the source graphic, clipped to the filter region — the only way
-    // WebRender lets the source graphic into the graph.
+    // Node 0: the source graphic, clipped to the filter region — the only way WebRender lets the source graphic into the graph.
     ops.push(FilterOp::SVGFESourceGraphic {
         node: no_input_node(region),
     });
@@ -351,18 +296,13 @@ pub(crate) fn get_filter_ops(
         node: no_input_node(region),
     });
 
-    // Resolve `in`/`in2`/`result` wiring across primitives: each primitive
-    // reads from previously emitted buffers (by name or by last-result), and a
-    // `result` name registers the buffer index of its output for later use.
+    // Resolve `in`/`in2`/`result` wiring across primitives: each primitive reads from previously emitted buffers (by name or by last-result), and a ...
     let mut result_map: HashMap<String, i16> = HashMap::new();
     let mut last_buffer: i16 = 0;
     for prim in &filter_def.primitives {
-        // Each primitive's subregion (defaults to the filter region; the
-        // primitive's own x/y/width/height may narrow it). Shadowed over the
-        // filter region so every arm below uses the per-primitive value.
+        // Each primitive's subregion (defaults to the filter region; the primitive's own x/y/width/height may narrow it).
         let region = primitive_subregion(prim, filter_def, bbox, region_local, origin);
-        // feMerge is special-cased: it expands to a chain of `feComposite over`
-        // (one op per input after the first) rather than exactly one node.
+        // feMerge is special-cased: it expands to a chain of `feComposite over` (one op per input after the first) rather than exactly one node.
         if let FilterPrimitive::Merge(inputs) = &prim.op {
             let mut acc = match inputs.first() {
                 Some(first) => resolve_input(&Some(first.clone()), &result_map, last_buffer),
@@ -370,10 +310,7 @@ pub(crate) fn get_filter_ops(
             };
             for next in inputs.iter().skip(1) {
                 let nxt = resolve_input(&Some(next.clone()), &result_map, last_buffer);
-                // Painter's algorithm: each subsequent feMergeNode is composited
-                // on TOP of the accumulated result. feComposite `over` treats
-                // `in` as the source (top) and `in2` as the destination, so the
-                // next node is `in` and the accumulated result is `in2`.
+                // Painter's algorithm: each subsequent feMergeNode is composited on TOP of the accumulated result.
                 ops.push(FilterOp::SVGFECompositeOver {
                     node: two_input_node(nxt, acc, region),
                 });
@@ -503,8 +440,7 @@ pub(crate) fn get_filter_ops(
                 node: single_input_node(input, region),
             },
             FilterPrimitive::Morphology(operator, radius_x, radius_y) => {
-                // Negative radii are clamped to zero; a zero radius is a
-                // passthrough (the shader samples only the center texel).
+                // Negative radii are clamped to zero; a zero radius is a passthrough (the shader samples only the center texel).
                 let radius_x = radius_x.max(0.0);
                 let radius_y = radius_y.max(0.0);
                 match operator {
@@ -528,19 +464,13 @@ pub(crate) fn get_filter_ops(
                     y_channel_selector: y_channel.to_u32(),
                 }
             },
-            // feImage is stubbed to a transparent flood: upstream WebRender's
-            // `FilterOp::SVGFEImage` can only reference the source graphic or a
-            // previous node, not an external image key. Re-enable real feImage
-            // (fork's `FilterOpGraphPictureBufferId::Image(ImageKey)`) when the
-            // WebRender fork is re-applied.
+            // feImage is stubbed to a transparent flood: upstream WebRender's `FilterOp::SVGFEImage` can only reference the source graphic or a previous node, not ...
             FilterPrimitive::Image(_) => FilterOp::SVGFEFlood {
                 node: no_input_node(region),
                 color: ColorF::new(0.0, 0.0, 0.0, 0.0),
             },
             FilterPrimitive::ComponentTransfer(ct) => {
-                // SVGFEComponentTransfer reads its transfer functions from the
-                // parallel `filter_datas` list (indexed in emission order), so
-                // push a matching FilterData entry alongside the op.
+                // SVGFEComponentTransfer reads its transfer functions from the parallel `filter_datas` list (indexed in emission order), so push a matching FilterData ...
                 datas.push(component_transfer_data(ct));
                 FilterOp::SVGFEComponentTransfer {
                     node: single_input_node(input, region),
@@ -632,10 +562,7 @@ pub(crate) fn get_filter_ops(
                     },
                 }
             },
-            // `lighting-color` is not emitted: the fork's `lighting_color: ColorF`
-            // field on the SVGFE{Diffuse,Specular}Lighting FilterOp variants was
-            // reverted, so the light stays default white. Re-add it when the fork
-            // returns. (Applies to the specular arm below too.)
+            // `lighting-color` is not emitted: the fork's `lighting_color: ColorF` field on the SVGFE{Diffuse,Specular}Lighting FilterOp variants was reverted, so ...
             FilterPrimitive::DiffuseLighting(d) => {
                 let node = single_input_node(input, region);
                 match &d.light_source {

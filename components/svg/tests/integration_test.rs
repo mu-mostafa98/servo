@@ -3,11 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Comprehensive SVG engine test suite.
-//!
-//! Covers: all shape types, fill/stroke/gradient/pattern rendering data,
-//! CSS cascade + presentation attribute interaction, clip-path/mask/filter,
-//! transforms, viewBox/preserveAspectRatio, `<use>` references,
-//! `<defs>` collection, visitor pattern, and edge cases.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -20,9 +15,7 @@ use servo_svg::transform::TransformOp;
 use servo_svg::units::{Id, Length, Opacity};
 use servo_svg::{DominantBaseline, SvgImage, SvgTag, TextAnchor, TextSpan};
 
-// ============================================================
-// 1. SHAPE DATA STRUCT TESTS
-// ============================================================
+// ============================================================ 1.
 
 #[test]
 fn rect_data() {
@@ -300,7 +293,6 @@ fn text_span_with_dx_dy() {
 #[test]
 fn text_span_advance_offset_positions_runs() {
     // Two runs on one line: the second begins where the first ends.
-    // With no glyphs shaped, total_advance falls back to 8px/char.
     let first = TextSpan {
         text: "Red".into(),
         x: vec![10.0],
@@ -389,7 +381,6 @@ fn svg_image_no_href() {
 #[test]
 fn line_no_fill_geometry_by_spec() {
     // Per SVG spec, <line> has no fill geometry — only stroke renders.
-    // This is verified at the Render trait level (line.rs).
     let line = Shape::Line(Line {
         x1: Length::new(0.0),
         y1: Length::new(0.0),
@@ -414,9 +405,7 @@ fn rect_has_fill_and_stroke_geometry() {
     assert!(matches!(rect, Shape::Rect(_)));
 }
 
-// ============================================================
-// 2. STYLE TYPE TESTS
-// ============================================================
+// ============================================================ 2.
 
 #[test]
 fn node_style_defaults() {
@@ -533,9 +522,7 @@ fn node_effects_with_clip_path() {
     assert!(style.clip_path.is_some());
 }
 
-// ============================================================
-// 3. RENDER TREE TESTS
-// ============================================================
+// ============================================================ 3.
 
 #[test]
 fn svg_tag_shape_and_container() {
@@ -615,9 +602,7 @@ fn aspect_align_all_10_variants_exist() {
     assert_eq!(aligns.len(), 10);
 }
 
-// ============================================================
-// 4. GRADIENT TESTS
-// ============================================================
+// ============================================================ 4.
 
 #[test]
 fn gradient_stop_ordering_by_offset() {
@@ -837,8 +822,7 @@ fn mask_def_resolves_against_tree() {
 
 #[test]
 fn nested_mask_reference_resolves() {
-    // A `<mask>`'s content can itself carry a `mask` reference (nested mask);
-    // the render layer resolves it recursively against the same definition map.
+    // A `<mask>`'s content can itself carry a `mask` reference (nested mask); the render layer resolves it recursively against the same definition map.
     let mut masks: HashMap<String, Arc<MaskDef>> = HashMap::new();
     masks.insert("inner".to_owned(), Arc::new(make_mask_def(MaskType::Alpha)));
 
@@ -912,9 +896,7 @@ fn filter_def_all_primitive_variants() {
     assert!(matches!(def.primitives[2].op, FilterPrimitive::ColorMatrix(_)));
 }
 
-// ============================================================
-// 7. PATTERN TESTS
-// ============================================================
+// ============================================================ 7.
 
 #[test]
 fn pattern_def_basic() {
@@ -976,9 +958,7 @@ fn pattern_content_units_variants() {
     ));
 }
 
-// ============================================================
-// 8. TRANSFORM TESTS
-// ============================================================
+// ============================================================ 8.
 
 #[test]
 fn transform_op_translate() {
@@ -1013,9 +993,7 @@ fn transform_op_matrix() {
     ));
 }
 
-// ============================================================
-// 9. RENDER HINTS TESTS (color-rendering, color-interpolation, paint-order)
-// ============================================================
+// ============================================================ 9.
 
 #[test]
 fn color_rendering_variants_exist() {
@@ -1042,8 +1020,7 @@ fn color_interpolation_variants_exist() {
 
 #[test]
 fn color_interpolation_linear_rgb_gradient_math() {
-    // Linear RGB interpolation of red→blue should produce visibly
-    // different result from sRGB interpolation (darker mid-tones).
+    // Linear RGB interpolation of red→blue should produce visibly different result from sRGB interpolation (darker mid-tones).
     let red = svgtypes::Color::new_rgb(255, 0, 0);
     let blue = svgtypes::Color::new_rgb(0, 0, 255);
     let stops = vec![
@@ -1061,11 +1038,9 @@ fn color_interpolation_linear_rgb_gradient_math() {
     let linear_mid = servo_svg::color_at_t_with_space(&stops, 0.5, ColorInterpolation::LinearRGB);
 
     // Linear RGB midpoint should be perceptually different from sRGB.
-    // The R and B channels diverge — linear RGB produces a darker purple.
     assert!(srgb_mid.r > 0.0 && srgb_mid.b > 0.0);
     assert!(linear_mid.r > 0.0 && linear_mid.b > 0.0);
-    // Linear RGB typically has a lower max channel value at t=0.5
-    // because gamma correction darkens the midpoint.
+    // Linear RGB typically has a lower max channel value at t=0.5 because gamma correction darkens the midpoint.
     assert!(
         (srgb_mid.r - linear_mid.r).abs() > 0.0 || (srgb_mid.b - linear_mid.b).abs() > 0.0,
         "sRGB and linear RGB should produce different midpoints"
@@ -1164,9 +1139,7 @@ fn render_hints_with_paint_order_stroke_fill() {
     assert!(hints.paint_order.unwrap().stroke_before_fill());
 }
 
-// ============================================================
-// 10. VISITOR PATTERN TESTS
-// ============================================================
+// ============================================================ 10.
 
 #[test]
 fn visitor_visits_all_nodes() {
@@ -1228,9 +1201,7 @@ fn mutable_visitor_modifies_nodes() {
     assert_eq!(tree.root.style.opacity.get(), 0.5);
 }
 
-// ============================================================
-// 10. RENDER TREE INTEGRATION TESTS
-// ============================================================
+// ============================================================ 10.
 
 #[test]
 fn empty_tree_does_not_panic_on_visit() {
@@ -1282,9 +1253,7 @@ fn svg_node_with_transforms() {
     assert_eq!(node.transforms.len(), 1);
 }
 
-// ============================================================
-// 11. ERROR TYPE TESTS
-// ============================================================
+// ============================================================ 11.
 
 #[test]
 fn servo_svg_error_missing_attr() {
@@ -1321,9 +1290,7 @@ fn servo_svg_error_debug_differs_from_display() {
     assert_ne!(format!("{err:?}"), format!("{err}"));
 }
 
-// ============================================================
-// 12. SvgTree DEFINITION COLLECTION TESTS
-// ============================================================
+// ============================================================ 12.
 
 #[test]
 fn tree_initializes_with_empty_def_maps() {
@@ -1378,9 +1345,7 @@ fn tree_gradient_insert_and_check() {
     assert!(!tree.gradients.contains_key("missing"));
 }
 
-// ============================================================
-// 13. VISIBILITY & DISPLAY TESTS
-// ============================================================
+// ============================================================ 13.
 
 #[test]
 fn visibility_visible_and_hidden() {
@@ -1397,9 +1362,7 @@ fn display_variants() {
     assert!(matches!(Display::None, Display::None));
 }
 
-// ============================================================
-// 14. RENDER HINTS TESTS
-// ============================================================
+// ============================================================ 14.
 
 #[test]
 fn render_hints_non_scaling_stroke() {
@@ -1435,9 +1398,7 @@ fn shape_rendering_all_variants() {
     ));
 }
 
-// ============================================================
-// HELPER FUNCTIONS
-// ============================================================
+// ============================================================ HELPER FUNCTIONS ============================================================
 
 fn make_simple_tree() -> SvgTree {
     let child1 = SvgNode {

@@ -2,11 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! Conversion from Servo's computed CSS `clip-path` basic shape to the SVG
-//! engine's unresolved [`BasicShapeClip`] model type.
-//!
-//! Percentages are preserved as 0..1 fractions and resolved at render time
-//! against the element's fill bounding box; lengths are stored as user units.
+//! Conversion from Servo's computed CSS `clip-path` basic shape to the SVG engine's unresolved [`BasicShapeClip`] model type.
 
 use servo_svg::style::{BasicShapeClip, BasicShapePoint, FillRule, ShapeRadius};
 use servo_svg::units::LengthOrPercent;
@@ -19,8 +15,7 @@ use style::values::generics::position::PositionOrAuto;
 
 use crate::svg::primitives::geometry::{bez_to_path_data, path_data_to_string};
 
-/// Convert a computed `clip-path` into an inline basic-shape clip, if the value
-/// is a `<basic-shape>` (a `url(#…)` or `none` value returns `None`).
+/// Convert a computed `clip-path` into an inline basic-shape clip, if the value is a `<basic-shape>` (a `url(#…)` or `none` value returns `None`).
 pub(crate) fn basic_shape_clip_from_computed(clip_path: &ClipPath) -> Option<BasicShapeClip> {
     match clip_path {
         ClipPath::Shape(basic_shape, _geometry_box) => convert_basic_shape(basic_shape),
@@ -113,11 +108,7 @@ fn css_fill_rule(rule: style::values::computed::basic_shape::FillRule) -> FillRu
     }
 }
 
-/// Convert a computed [`LengthPercentage`] to the unresolved model form:
-/// absolute lengths stay lengths, percentages stay fractions. A `calc()` value
-/// (length + percentage) cannot be split without the reference box, so its
-/// percentage is dropped — resolving against a zero basis keeps only the
-/// length component (a rare and unsupported edge case).
+/// Convert a computed [`LengthPercentage`] to the unresolved model form: absolute lengths stay lengths, percentages stay fractions.
 fn length_or_percent(lp: &LengthPercentage) -> LengthOrPercent {
     if let Some(l) = lp.to_length() {
         LengthOrPercent::px(l.px())

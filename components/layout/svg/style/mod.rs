@@ -2,17 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! SVG style construction — bridges Servo's CSS computed values and
-//! presentation attributes with the SVG engine's [`NodeStyle`] types.
-//!
-//! The module is split by concern:
-//! - This file: the [`FromComputedValues`] bridge (trait, shared paint
-//!   resolution, the [`NodeStyle`] impl) and the top-level [`build_style`]
-//!   orchestration.
-//! - [`fill`] / [`stroke`]: the `fill-*` / `stroke-*` presentation attributes
-//!   and their `ComputedValues` → `FillParams` / `StrokeParams` impls.
-//! - [`marker`] / [`filter`]: the `marker-*` / `filter` presentation
-//!   attributes.
+//! SVG style construction — bridges Servo's CSS computed values and presentation attributes with the SVG engine's [`NodeStyle`] types.
 
 use layout_api::{LayoutElement, LayoutNode};
 use script::layout_dom::{ServoLayoutElement, ServoLayoutNode};
@@ -51,9 +41,7 @@ use self::stroke::{
 
 /// Bridge from Servo's [`ComputedValues`] to SVG engine types.
 pub(crate) trait FromComputedValues: Sized {
-    /// `current_color` is the effective `color` for `currentColor` resolution;
-    /// it may differ from the computed `color` when the SVG `color`
-    /// presentation attribute (which Stylo does not synthesize) is involved.
+    /// `current_color` is the effective `color` for `currentColor` resolution; it may differ from the computed `color` when the SVG `color` presentation ...
     fn from_computed_values(
         values: &style::properties::ComputedValues,
         current_color: &SvgColor,
@@ -64,9 +52,7 @@ pub(crate) trait FromComputedValues: Sized {
 enum ResolvedPaint {
     Color(SvgColor),
     PaintServer(String),
-    /// A paint server value with no usable reference (e.g. `url()`). SVG 2
-    /// treats this as "no paint" rather than falling back to the element's
-    /// `color` (which is only the fallback for an *invalid color* value).
+    /// A paint server value with no usable reference (e.g.
     NoPaint,
     None,
 }
@@ -111,8 +97,7 @@ fn resolve_svg_paint(svg_paint: &SVGPaint, current_color: &SvgColor) -> Resolved
             if let Some(fragment) = fragment {
                 return ResolvedPaint::PaintServer(fragment);
             }
-            // An empty/invalid paint server URL falls back to the paint value's
-            // own fallback color, or to no paint when there is none.
+            // An empty/invalid paint server URL falls back to the paint value's own fallback color, or to no paint when there is none.
             match &svg_paint.fallback {
                 SVGPaintFallback::Color(color) => {
                     let absolute = color.resolve_to_absolute(&svg_color_to_absolute(current_color));
@@ -205,8 +190,7 @@ impl FromComputedValues for NodeStyle {
             display: svg_display,
             fill: FillParams::from_computed_values(values, current_color),
             stroke: StrokeParams::from_computed_values(values, current_color),
-            // `clip-rule` is Gecko-only in Stylo, so it is never populated here;
-            // `apply_clip_rule_attr` layers the raw attribute on afterwards.
+            // `clip-rule` is Gecko-only in Stylo, so it is never populated here; `apply_clip_rule_attr` layers the raw attribute on afterwards.
             clip_rule: FillRule::NonZero,
             render_hints: Some(RenderHints {
                 vector_effect: vector_effect_hint,
@@ -232,11 +216,6 @@ impl FromComputedValues for NodeStyle {
 }
 
 /// Apply the raw `pointer-events` presentation attribute / inline style.
-///
-/// Stylo only understands `auto` and `none`; the remaining SVG keywords
-/// (`visibleFill`, `visibleStroke`, `fill`, `stroke`, `painted`, `all`,
-/// `bounding-box`) are read here so the hit tester can honor them. Values
-/// coming from stylesheets are not supported until Stylo parses them.
 fn apply_pointer_events_attr(element: &ServoLayoutElement, style: &mut NodeStyle) {
     let style_attr = get_attr(element, "style");
     let Some(value) = get_attr(element, "pointer-events").or_else(|| {
@@ -298,10 +277,7 @@ fn apply_render_hints_from_attrs(element: &ServoLayoutElement, style: &mut NodeS
     }
 }
 
-/// Read the `clip-rule` presentation attribute (`nonzero` / `evenodd`) and
-/// store it on the style. `clip-rule` is a Gecko-only longhand in Stylo, so it
-/// is never present in the computed values on Servo — read the raw attribute /
-/// inline style directly (inline style wins, matching the cascade).
+/// Read the `clip-rule` presentation attribute (`nonzero` / `evenodd`) and store it on the style.
 fn apply_clip_rule_attr(element: &ServoLayoutElement, style: &mut NodeStyle) {
     let style_attr = get_attr(element, "style");
     let value = get_attr(element, "clip-rule").or_else(|| {
@@ -330,11 +306,7 @@ pub(crate) fn build_style(
     let Some(element) = node.as_element() else {
         return (NodeStyle::default(), Vec::new(), SvgColor::black());
     };
-    // When Stylo resolved this element's style, its `fill`/`stroke`/`opacity`/
-    // `visibility`/`display` presentation attributes are already synthesized
-    // into the computed values (see `SVGElement::synthesize_presentational_hints`)
-    // with correct cascade precedence — inline style and class rules already
-    // beat the attributes. Re-applying them below would invert that precedence.
+    // When Stylo resolved this element's style, its `fill`/`stroke`/`opacity`/ `visibility`/`display` presentation attributes are already synthesized into ...
     let stylo_resolved = element.style_data().is_some();
     let computed = stylo_resolved.then(|| node.style(&context.style_context));
     let computed_color = computed
@@ -342,12 +314,7 @@ pub(crate) fn build_style(
         .map(|computed| absolute_to_svg_color(&computed.slow_clone_color()))
         .unwrap_or_else(SvgColor::black);
 
-    // Effective `color` for `currentColor` resolution. Stylo already resolves
-    // the CSS `color` property (inline style, class rules, HTML ancestry), but
-    // it does NOT synthesize the SVG `color` presentation attribute, so we
-    // layer that on here: inline `style="color:…"` wins over the attribute,
-    // the attribute wins over the inherited value, otherwise the inherited
-    // effective color (threaded down the tree) or the computed color applies.
+    // Effective `color` for `currentColor` resolution.
     let fallback = inherited_color.unwrap_or(computed_color);
     let current_color = if has_inline_color(&element) {
         computed_color
@@ -382,9 +349,7 @@ pub(crate) fn build_style(
     (style, transforms, current_color)
 }
 
-/// Whether an element sets the `color` property via its inline `style`, so its
-/// computed value (already resolved by Stylo) should beat any `color`
-/// presentation attribute.
+/// Whether an element sets the `color` property via its inline `style`, so its computed value (already resolved by Stylo) should beat any `color` ...
 fn has_inline_color(element: &ServoLayoutElement) -> bool {
     get_attr(element, "style")
         .as_ref()
@@ -392,9 +357,7 @@ fn has_inline_color(element: &ServoLayoutElement) -> bool {
         .unwrap_or(false)
 }
 
-/// Whether an element explicitly sets a presentation attribute (or the same
-/// property via its inline `style`), so it should NOT be overridden by an
-/// inherited value from a referencing `<use>` element.
+/// Whether an element explicitly sets a presentation attribute (or the same property via its inline `style`), so it should NOT be overridden by an ...
 fn has_presentation_attr(element: &ServoLayoutElement, name: &str) -> bool {
     if get_attr(element, name).is_some() {
         return true;
@@ -405,23 +368,13 @@ fn has_presentation_attr(element: &ServoLayoutElement, name: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Merge inherited presentation properties from a referencing `<use>` element
-/// into a cloned shadow-content element's style.
-///
-/// SVG presentation attributes on `<use>` (`fill`, `stroke`, `stroke-width`,
-/// `opacity`, …) are *inherited* by the referenced content per the SVG spec:
-/// they act as the parent style for the shadow tree. The referenced element's
-/// own explicit attributes always win; only properties the element does not
-/// set itself fall back to the `<use>` value. This mirrors CSS inheritance
-/// across the `<use>` shadow boundary, which Stylo cannot see because the
-/// referenced content lives under `<defs>`, not under `<use>`.
+/// Merge inherited presentation properties from a referencing `<use>` element into a cloned shadow-content element's style.
 fn apply_use_inheritance(
     element: &ServoLayoutElement,
     style: &mut NodeStyle,
     inherited: &NodeStyle,
 ) {
-    // fill — inherit the whole FillParams when the element sets no `fill` at
-    // all (fill-opacity/fill-rule are rarely split from fill in practice).
+    // fill — inherit the whole FillParams when the element sets no `fill` at all (fill-opacity/fill-rule are rarely split from fill in practice).
     if !has_presentation_attr(element, "fill") {
         style.fill = inherited.fill.clone();
     }
@@ -429,8 +382,7 @@ fn apply_use_inheritance(
     if !has_presentation_attr(element, "stroke") {
         style.stroke = inherited.stroke.clone();
     } else if let (Some(own), Some(inh)) = (&mut style.stroke, &inherited.stroke) {
-        // The element sets its own `stroke` color; the sub-properties
-        // (width, cap, join, …) still inherit individually.
+        // The element sets its own `stroke` color; the sub-properties (width, cap, join, …) still inherit individually.
         if !has_presentation_attr(element, "stroke-width") {
             own.width = inh.width;
         }
@@ -454,12 +406,7 @@ fn apply_use_inheritance(
         }
     }
 
-    // Element-level `opacity` is deliberately NOT inherited here. Unlike
-    // `fill`/`stroke`/`visibility`, CSS `opacity` is a non-inherited property
-    // whose effect on a `<use>` is group compositing over the expanded shadow
-    // content — not a per-leaf value. The render traversal threads the `<use>`
-    // element's own opacity down as a group opacity, so propagating it into the
-    // shadow leaves here would double-apply it.
+    // Element-level `opacity` is deliberately NOT inherited here.
 
     if !has_presentation_attr(element, "visibility") {
         style.visibility = inherited.visibility;
@@ -472,13 +419,7 @@ fn apply_presentation_attrs(
     current_color: &SvgColor,
     stylo_resolved: bool,
 ) {
-    // `fill`/`stroke`/`opacity`/`visibility`/`display` presentation attributes
-    // are synthesized into the computed style by Stylo (see
-    // `SVGElement::synthesize_presentational_hints`), so when Stylo resolved
-    // this element they are *already* applied with correct cascade precedence
-    // (inline style and class rules beat the attributes). Only apply them
-    // manually here for elements Stylo did not style — re-reading the raw
-    // attribute over a Stylo-resolved style would invert the cascade.
+    // `fill`/`stroke`/`opacity`/`visibility`/`display` presentation attributes are synthesized into the computed style by Stylo (see ...
     if !stylo_resolved {
         apply_stroke_presentation_attrs(element, style, current_color);
         apply_fill_presentation_attrs(element, style, current_color);
@@ -509,9 +450,7 @@ fn apply_presentation_attrs(
         }
     }
 
-    // `marker-*` is not synthesized by Stylo, and `filter` cannot round-trip
-    // through Servo's `Filter` computed type (its URL parameter is
-    // `Impossible`), so both are always applied manually.
+    // `marker-*` is not synthesized by Stylo, and `filter` cannot round-trip through Servo's `Filter` computed type (its URL parameter is `Impossible`), so ...
     apply_marker_presentation_attrs(element, style);
     apply_filter_attribute(&element, style);
 }

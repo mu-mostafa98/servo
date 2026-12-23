@@ -3,26 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Shape renderers — convert SVG shapes into WebRender display list commands.
-//!
-//! Each shape in [`crate::model::element::shape`] implements the [`Render`] trait, which
-//! produces the corresponding [`webrender_api::DisplayListBuilder`] commands.
-//! The [`crate::render::traversal`] module calls [`Render::render`] during SVG tree
-//! traversal — there is no central dispatch match to maintain.
-//!
-//! # Module Map
-//!
-//! | Module | Role |
-//! |--------|------|
-//! | [`render_trait`] | [`Render`] trait, [`RenderContext`], shape dispatch |
-//! | [`util`] | Color conversion, clip chain utilities, hint resolution |
-//! | [`rect`], [`circle`], [`ellipse`], [`line`], [`polyline`], [`polygon`], [`path`] | Per-shape [`Render`] implementations |
-//! | [`fill`] | Fill painting (solid/gradient/pattern) |
-//! | [`stroke`] | Stroke painting (solid/gradient, dashes, caps/joins) |
-//! | [`gradient`] | Gradient geometry resolution + native gradient emission |
-//! | [`pattern`] | Pattern tile rendering |
-//! | [`image`] | `<image>` rendering |
-//! | [`text`] | `<text>`/`<tspan>` rendering |
-//! | [`transform`] | Transform-op → matrix conversion |
 
 pub(crate) mod circle;
 pub(crate) mod ellipse;

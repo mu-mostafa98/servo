@@ -37,9 +37,7 @@ impl DefinitionParser for MarkerParser {
                 .unwrap_or(default)
         };
 
-        // `refX`/`refY` accept a `<length>` (optionally `px`), a `<percentage>`,
-        // or the SVG 2 keywords `left|center|right` (refX) / `top|center|bottom`
-        // (refY) mapping to 0% / 50% / 100% of the viewBox extent.
+        // `refX`/`refY` accept a `<length>` (optionally `px`), a `<percentage>`, or the SVG 2 keywords `left|center|right` (refX) / `top|center|bottom` (refY) ...
         let parse_ref_coord =
             |attr: &str, extent: f32, kw_start: &str, kw_mid: &str, kw_end: &str| -> f32 {
                 let Some(v) = element.attribute_as_str(&ns!(), &LocalName::from(attr)) else {
@@ -85,8 +83,7 @@ impl DefinitionParser for MarkerParser {
         let marker_width = parse_attr("markerWidth", 3.0);
         let marker_height = parse_attr("markerHeight", 3.0);
 
-        // Percentages and keywords resolve against the viewBox dimensions,
-        // falling back to the marker viewport when there is no viewBox.
+        // Percentages and keywords resolve against the viewBox dimensions, falling back to the marker viewport when there is no viewBox.
         let (vb_w, vb_h) = view_box
             .as_ref()
             .map(|vb| (vb.width.get(), vb.height.get()))
@@ -122,8 +119,7 @@ fn parse_orient(s: &str) -> MarkerOrient {
             if let Ok(deg) = digits.parse::<f32>() {
                 MarkerOrient::Angle(deg)
             } else {
-                // SVG 2: an unparseable `orient` falls back to the initial
-                // value `0`, not `auto`.
+                // SVG 2: an unparseable `orient` falls back to the initial value `0`, not `auto`.
                 MarkerOrient::Angle(0.0)
             }
         },

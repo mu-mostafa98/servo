@@ -3,32 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Software SVG render engine for Servo.
-//!
-//! Converts an `SvgTree` (built from DOM in `layout::svg`) into WebRender
-//! display list commands via [`render_svg_tree`].
-//!
-//! # Architecture
-//!
-//! The crate is split into two halves:
-//!
-//! * [`model`] — the pure SVG data model (elements, style, document, units), with no
-//!   dependency on WebRender or the renderer.
-//! * `render` — the rendering half (traversal, per-shape `Render` impls,
-//!   effects), which consumes the model and emits display-list commands.
-//!
-//! | Module | Role |
-//! |--------|------|
-//! | [`model::element`] | SVG element types (shapes, image, text, nodes) |
-//! | [`model::style`] | SVG property data types (fill, stroke, paint servers, node effects, …) |
-//! | [`model::document`] | `SvgTree` document, viewport, and definition types (gradients, patterns, …) |
-//! | [`model::error`] | Error types for SVG parsing failures |
-//! | `render::traversal` | Recursive tree walk that produces the display list |
-//! | `render::renderer` | Per-shape `Render` trait impls + fill/stroke/gradient pipelines |
-//! | `render::tessellator` | Polygon triangulation + scanline rasterization |
-//! | `render::effects` | Clip-path, mask, and filter resolution |
-//!
-//! The entry point is [`render_svg_tree`]; tree construction happens in the
-//! `layout` crate's `svg` module (via `build_svg_tree`).
 
 pub mod model;
 mod render;
@@ -46,8 +20,7 @@ use webrender_api::{
     GradientStop, ImageKey, ImageRendering, PrimitiveFlags, SpatialId,
 };
 
-/// A CPU-rasterized image (e.g. from vello_cpu path rendering) ready to be
-/// uploaded to WebRender and pushed as a single image display item.
+/// A CPU-rasterized image (e.g.
 #[derive(Debug, Clone)]
 pub struct RasterizedImage {
     /// X position in layout space.
@@ -59,25 +32,16 @@ pub struct RasterizedImage {
     /// Height of the pixel data, in device pixels.
     pub height: u32,
     /// Device scale factor used to rasterize the image (device pixel ratio).
-    /// The on-screen size in layout space is `width / scale × height / scale`.
     pub scale: f32,
-    /// RGBA pixel data. Shared with the raster cache, so a cache hit re-uses
-    /// the same allocation instead of copying the pixels.
+    /// RGBA pixel data.
     pub data: std::sync::Arc<Vec<u8>>,
     /// Content hash used to key the image cache.
     pub content_hash: u64,
-    /// Optional clip rect in the same space as the raster position (raster
-    /// space: add the sink origin to get document space). Used to clip
-    /// uncropped rasters to a nested `<svg>` sub-viewport.
+    /// Optional clip rect in the same space as the raster position (raster space: add the sink origin to get document space).
     pub clip: Option<LayoutRect>,
 }
 
 /// A rasterized shape stored in the layout-thread raster cache.
-///
-/// Keyed by the engine's content fingerprint (see
-/// `render::renderer::path::raster_content_key`): essentially the shape's
-/// geometry, paint and style. The key deliberately excludes translation, so
-/// moving a shape without changing its content reuses these pixels (Phase 2).
 pub struct CachedRaster {
     /// Width of the pixel data, in device pixels.
     pub width: u32,
@@ -91,8 +55,7 @@ pub struct CachedRaster {
     pub data: std::sync::Arc<Vec<u8>>,
 }
 
-/// Cache of CPU-rasterized shape pixels, keyed by the engine's content
-/// fingerprint. Implemented by the layout layer with a bounded LRU.
+/// Cache of CPU-rasterized shape pixels, keyed by the engine's content fingerprint.
 pub trait RasterCache {
     /// Look up cached pixels for `key`, if present.
     fn get(&self, key: u64) -> Option<std::sync::Arc<CachedRaster>>;
@@ -101,9 +64,7 @@ pub trait RasterCache {
     fn put(&self, key: u64, raster: std::sync::Arc<CachedRaster>);
 }
 
-/// A native WebRender gradient, fully resolved to absolute layout coordinates
-/// and ready to be pushed via `create_gradient`/`create_radial_gradient` +
-/// `push_gradient`/`push_radial_gradient`.
+/// A native WebRender gradient, fully resolved to absolute layout coordinates and ready to be pushed via `create_gradient`/`create_radial_gradient` + ...
 #[derive(Debug, Clone)]
 pub enum GradientKind {
     Linear {
@@ -120,17 +81,9 @@ pub enum GradientKind {
     },
 }
 
-/// Uploads CPU-rasterized RGBA pixels into the WebRender image cache and
-/// returns the resulting [`ImageKey`].
-///
-/// Kept minimal (a single method) so [`crate`] does not depend on `net_traits`;
-/// the layout layer adapts its `ImageCache` to this trait.
+/// Uploads CPU-rasterized RGBA pixels into the WebRender image cache and returns the resulting [`ImageKey`].
 pub trait RasterImageUploader {
-    /// Upload raw RGBA pixels keyed by `hash`; return the image key, or `None`
-    /// if the upload produced no key.
-    ///
-    /// `data` is shared (`Arc`) so the raster cache and the image cache can
-    /// reference the same allocation.
+    /// Upload raw RGBA pixels keyed by `hash`; return the image key, or `None` if the upload produced no key.
     fn upload(
         &self,
         hash: u64,
@@ -140,13 +93,7 @@ pub trait RasterImageUploader {
     ) -> Option<ImageKey>;
 }
 
-/// Inline raster sink: pushes CPU-rasterized images directly into the display
-/// list in document order, instead of deferring them for a later replay.
-///
-/// Rasters carry no spatial id — their geometry is baked into absolute layout
-/// space — so they are pushed with the *outer* SVG element's `spatial_id` and
-/// `clip_chain_id`, plus the fragment `clip_rect` and primitive `flags`, exactly
-/// as the old replay path did via `common_properties`.
+/// Inline raster sink: pushes CPU-rasterized images directly into the display list in document order, instead of deferring them for a later replay.
 pub struct RasterSink<'a> {
     pub uploader: &'a dyn RasterImageUploader,
     /// Outer SVG element spatial id.
@@ -159,8 +106,7 @@ pub struct RasterSink<'a> {
     pub flags: PrimitiveFlags,
     /// Document origin (`svg_origin`); added to each raster's position.
     pub origin: LayoutPoint,
-    /// Optional raster cache: when present, `rasterize_bez` reuses pixels for
-    /// unchanged shape content instead of re-running vello_cpu.
+    /// Optional raster cache: when present, `rasterize_bez` reuses pixels for unchanged shape content instead of re-running vello_cpu.
     pub raster_cache: Option<&'a dyn RasterCache>,
 }
 
@@ -182,9 +128,7 @@ impl RasterSink<'_> {
                 raster.height as f32 / raster.scale,
             ),
         );
-        // A raster may carry an additional clip (e.g. a nested `<svg>`
-        // sub-viewport) in raster space; translate it into document space and
-        // intersect with the fragment clip.
+        // A raster may carry an additional clip (e.g.
         let clip_rect = match raster.clip {
             Some(clip) => {
                 let clip = clip.translate(self.origin.to_vector());

@@ -37,8 +37,7 @@ impl Default for MarkerOrient {
 /// A marker definition collected from `<marker>`.
 #[derive(Debug, MallocSizeOf)]
 pub struct MarkerDef {
-    /// Marker content, stored as a nested node subtree (see
-    /// [`crate::model::document::ClipPathDef::root`]).
+    /// Marker content, stored as a nested node subtree (see [`crate::model::document::ClipPathDef::root`]).
     pub root: SvgNode,
     /// Optional `viewBox` establishing the marker's coordinate system.
     pub view_box: Option<ViewBox>,

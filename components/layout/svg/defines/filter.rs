@@ -39,10 +39,7 @@ impl DefinitionParser for FilterParser {
                 .attribute_as_str(&ns!(), &LocalName::from(attr))
                 .map(|s| s.to_string())
         };
-        // The filter region attributes are `<number-or-percentage>`. A `%`
-        // suffix becomes a fraction; a bare number is kept as a length whose
-        // meaning is decided later by `filterUnits` (a bounding-box fraction
-        // under the default `objectBoundingBox`, user units otherwise).
+        // The filter region attributes are `<number-or-percentage>`.
         let get_region = |attr: &str, default: RegionValue| -> RegionValue {
             get(attr)
                 .and_then(|v| {
@@ -62,18 +59,12 @@ impl DefinitionParser for FilterParser {
         let y = get_region("y", RegionValue::Percent(-0.1));
         let width = get_region("width", RegionValue::Percent(1.2));
         let height = get_region("height", RegionValue::Percent(1.2));
-        // `filterUnits` controls how a *bare number* in the filter region
-        // x/y/width/height is interpreted (user units vs bbox fraction); a
-        // `%` suffix is always a bounding-box fraction regardless of this
-        // value. Defaults to `objectBoundingBox`.
+        // `filterUnits` controls how a *bare number* in the filter region x/y/width/height is interpreted (user units vs bbox fraction); a `%` suffix is always ...
         let filter_units = match get("filterUnits").as_deref() {
             Some("userSpaceOnUse") => FilterUnits::UserSpaceOnUse,
             _ => FilterUnits::ObjectBoundingBox,
         };
-        // `primitiveUnits` controls how a *bare number* in a primitive's
-        // x/y/width/height is interpreted (user units vs bbox fraction). The
-        // default is `userSpaceOnUse`; percentages are resolved against the
-        // filter region at render time regardless of this value.
+        // `primitiveUnits` controls how a *bare number* in a primitive's x/y/width/height is interpreted (user units vs bbox fraction).
         let primitive_units = match get("primitiveUnits").as_deref() {
             Some("objectBoundingBox") => PrimitiveUnits::ObjectBoundingBox,
             _ => PrimitiveUnits::UserSpaceOnUse,
@@ -88,10 +79,7 @@ impl DefinitionParser for FilterParser {
                         .attribute_as_str(&ns!(), &LocalName::from(attr))
                         .map(|s| s.to_string())
                 };
-                // Parse a primitive subregion component (`x`/`y`/`width`/
-                // `height`), each a `<number-or-percentage>`. A `%` suffix
-                // becomes a fraction; a bare number is kept as a length (its
-                // meaning is decided later by `primitiveUnits`).
+                // Parse a primitive subregion component (`x`/`y`/`width`/ `height`), each a `<number-or-percentage>`.
                 let prim_get_region_value = |attr: &str| -> Option<RegionValue> {
                     prim_get(attr).and_then(|v| {
                         let v = v.trim();
@@ -105,9 +93,7 @@ impl DefinitionParser for FilterParser {
                         }
                     })
                 };
-                // Wrap a parsed primitive together with its `in`/`in2`/`result`
-                // wiring and optional subregion (all optional; a missing `in`
-                // defaults to the previous result at render time).
+                // Wrap a parsed primitive together with its `in`/`in2`/`result` wiring and optional subregion (all optional; a missing `in` defaults to the previous ...
                 let mut push = |op: FilterPrimitive| {
                     primitives.push(FilterPrimitiveNode {
                         op,
@@ -125,9 +111,7 @@ impl DefinitionParser for FilterParser {
                         .and_then(|v| v.parse::<f32>().ok())
                         .unwrap_or(default)
                 };
-                // Parse a `<number-optional-number>` attribute (e.g. stdDeviation
-                // "8,0" or "8 6"). Returns (x, y); when only one number is given,
-                // y defaults to x. Returns (default, default) when absent/unparsable.
+                // Parse a `<number-optional-number>` attribute (e.g.
                 let prim_get_float_pair = |attr: &str, default: f32| -> (f32, f32) {
                     prim_get(attr)
                         .map(|v| {
@@ -147,8 +131,7 @@ impl DefinitionParser for FilterParser {
                         })
                         .unwrap_or((default, default))
                 };
-                // Parse the `feDistantLight`/`fePointLight`/`feSpotLight` child of a
-                // lighting primitive, defaulting to a straight-on distant light.
+                // Parse the `feDistantLight`/`fePointLight`/`feSpotLight` child of a lighting primitive, defaulting to a straight-on distant light.
                 let parse_light_source = |prim_child: ServoLayoutNode<'dom>| -> LightSource {
                     for light_child in prim_child.dom_children() {
                         if let Some(le) = light_child.as_element() {
@@ -183,8 +166,7 @@ impl DefinitionParser for FilterParser {
                                         points_at_x: lget_float("pointsAtX", 0.0),
                                         points_at_y: lget_float("pointsAtY", 0.0),
                                         points_at_z: lget_float("pointsAtZ", 0.0),
-                                        // feSpotLight's `specularExponent` is the spot
-                                        // cone exponent (a.k.a. cone_exponent).
+                                        // feSpotLight's `specularExponent` is the spot cone exponent (a.k.a.
                                         cone_exponent: lget_float("specularExponent", 1.0),
                                         limiting_cone_angle: lget_float("limitingConeAngle", 90.0),
                                     };
@@ -229,8 +211,7 @@ impl DefinitionParser for FilterParser {
                                 push(FilterPrimitive::Saturate(s));
                             },
                             "hueRotate" => {
-                                // SVG hueRotate matrix (filter-effects-1 §feColorMatrix),
-                                // with the standard luma coefficients.
+                                // SVG hueRotate matrix (filter-effects-1 §feColorMatrix), with the standard luma coefficients.
                                 let angle = prim_get_float("values", 0.0).to_radians();
                                 let (sin, cos) = angle.sin_cos();
                                 let lum_r = 0.213;
@@ -339,9 +320,7 @@ impl DefinitionParser for FilterParser {
                         push(FilterPrimitive::Blend(blend));
                     },
                     "feMerge" => {
-                        // feMerge composites its feMergeNode children in document
-                        // order (source-over). WebRender has no feMerge op, so the
-                        // render layer emulates it as a chain of feComposite over.
+                        // feMerge composites its feMergeNode children in document order (source-over).
                         let mut inputs = Vec::new();
                         for merge_child in prim_child.dom_children() {
                             if let Some(mc) = merge_child.as_element() {
@@ -358,8 +337,7 @@ impl DefinitionParser for FilterParser {
                         push(FilterPrimitive::Merge(inputs));
                     },
                     "feComponentTransfer" => {
-                        // Each feFuncR/G/B/A child carries a transfer function;
-                        // a missing channel defaults to identity.
+                        // Each feFuncR/G/B/A child carries a transfer function; a missing channel defaults to identity.
                         let parse_func = |fe: &ServoLayoutNode| -> ComponentTransferFunc {
                             let Some(e) = fe.as_element() else {
                                 return ComponentTransferFunc::Identity;
@@ -368,16 +346,13 @@ impl DefinitionParser for FilterParser {
                                 e.attribute_as_str(&ns!(), &LocalName::from(attr))
                                     .map(|s| s.to_string())
                             };
-                            // A single `<number>` attribute (slope/intercept/
-                            // amplitude/exponent/offset), defaulting when absent
-                            // or unparsable.
+                            // A single `<number>` attribute (slope/intercept/ amplitude/exponent/offset), defaulting when absent or unparsable.
                             let fget_float = |attr: &str, default: f32| -> f32 {
                                 fget(attr)
                                     .and_then(|v| v.trim().parse::<f32>().ok())
                                     .unwrap_or(default)
                             };
-                            // table/discrete take a value list via `tableValues`
-                            // (the `values` fallback also accepted for robustness).
+                            // table/discrete take a value list via `tableValues` (the `values` fallback also accepted for robustness).
                             let values = || -> Vec<f32> {
                                 fget("tableValues")
                                     .or_else(|| fget("values"))
@@ -433,8 +408,7 @@ impl DefinitionParser for FilterParser {
                         push(FilterPrimitive::Tile);
                     },
                     "feMorphology" => {
-                        // operator="dilate"|"erode" (default "erode"), radius is
-                        // a <number-optional-number> like stdDeviation.
+                        // operator="dilate"|"erode" (default "erode"), radius is a <number-optional-number> like stdDeviation.
                         let operator = match prim_get("operator").as_deref() {
                             Some("dilate") => MorphologyOperator::Dilate,
                             _ => MorphologyOperator::Erode,
@@ -443,8 +417,7 @@ impl DefinitionParser for FilterParser {
                         push(FilterPrimitive::Morphology(operator, rx, ry));
                     },
                     "feDisplacementMap" => {
-                        // scale displaces `in` by a channel of `in2`; the
-                        // channel selectors default to alpha.
+                        // scale displaces `in` by a channel of `in2`; the channel selectors default to alpha.
                         let scale = prim_get_float("scale", 0.0);
                         let channel = |attr: &str| -> ColorChannel {
                             match prim_get(attr).as_deref() {
@@ -461,13 +434,7 @@ impl DefinitionParser for FilterParser {
                         ));
                     },
                     "feImage" => {
-                        // feImage references another element via fragment, or
-                        // loads an external image URL. External images — raster,
-                        // or vector rasterized at their natural size — are
-                        // resolved to a WebRender image key here; the render
-                        // layer feeds that key as the primitive's single input.
-                        // A fragment reference has no raster key yet and
-                        // degrades to a transparent placeholder.
+                        // feImage references another element via fragment, or loads an external image URL.
                         let href = prim_get("href")
                             .or_else(|| prim_get("xlink:href"))
                             .unwrap_or_default();
@@ -484,15 +451,13 @@ impl DefinitionParser for FilterParser {
                                 natural_height,
                             }
                         } else {
-                            // No valid source, but still include the primitive
-                            // so the filter isn't discarded.
+                            // No valid source, but still include the primitive so the filter isn't discarded.
                             FeImageKind::FragmentRef(String::new())
                         };
                         push(FilterPrimitive::Image(img_kind));
                     },
                     "feConvolveMatrix" => {
-                        // order is "N" or "N M" (default 3 3), clamped to the
-                        // fixed 5×5 kernel slot.
+                        // order is "N" or "N M" (default 3 3), clamped to the fixed 5×5 kernel slot.
                         let (order_x, order_y) = {
                             let order_str = prim_get("order").unwrap_or_else(|| "3".to_owned());
                             let mut vals = order_str
@@ -509,8 +474,7 @@ impl DefinitionParser for FilterParser {
                             let oy = vals.next().unwrap_or(ox).clamp(1, 5);
                             (ox, oy)
                         };
-                        // kernelMatrix is row-major and zero-padded to the fixed
-                        // 5×5 slot.
+                        // kernelMatrix is row-major and zero-padded to the fixed 5×5 slot.
                         let mut kernel = [0.0f32; 25];
                         let kernel_vals: Vec<f32> = prim_get("kernelMatrix")
                             .unwrap_or_default()

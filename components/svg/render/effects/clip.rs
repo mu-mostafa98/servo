@@ -2,13 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! Clip path and mask resolution — converts SVG `clip-path` and `mask`
-//! references into WebRender [`ClipChain`] IDs and vello-rasterized clip
-//! geometry.
-//!
-//! **Single responsibility:** given a render node and its effect definitions,
-//! produce the clip chains and [`ComplexClip`] geometry needed for rendering.
-//! No tree walking, no display list management beyond clip definition.
+//! Clip path and mask resolution — converts SVG `clip-path` and `mask` references into WebRender [`ClipChain`] IDs and vello-rasterized clip geometry.
 
 use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSize};
 use webrender_api::{ClipChainId, ClipMode, ComplexClipRegion, DisplayListBuilder, SpatialId};
@@ -26,10 +20,6 @@ use crate::render::renderer::clip_chain_option;
 
 
 /// Resolve a clip/mask leaf (shape, text run, or image) to clip geometry.
-///
-/// Shapes go through their native [`ClipGeometry`] path; a text run contributes
-/// the fill outline of its shaped glyphs; an image contributes its viewport
-/// rectangle.
 pub(crate) fn leaf_clip_geometry(
     leaf: EffectLeaf<'_>,
     space: ClipSpace,
@@ -57,8 +47,7 @@ pub(crate) fn leaf_clip_geometry(
     }
 }
 
-/// A single mask shape resolved to either a WebRender clip chain (rect /
-/// rounded-rect) or a [`ComplexClip`] applied during rasterization.
+/// A single mask shape resolved to either a WebRender clip chain (rect / rounded-rect) or a [`ComplexClip`] applied during rasterization.
 #[derive(Clone)]
 pub(crate) struct MaskClip {
     /// WebRender clip chain for rect/rounded-rect mask shapes (native shapes).
@@ -67,9 +56,7 @@ pub(crate) struct MaskClip {
     pub complex: Option<ComplexClip>,
 }
 
-/// Emit one resolved clip geometry as a WebRender clip chain item plus (for
-/// polygon/path shapes that WebRender can only approximate) a [`ComplexClip`]
-/// for the vello rasterization fallback.
+/// Emit one resolved clip geometry as a WebRender clip chain item plus (for polygon/path shapes that WebRender can only approximate) a [`ComplexClip`] ...
 fn define_clip_for_geometry(
     geometry: &ClipGeometry,
     spatial_id: SpatialId,
@@ -94,31 +81,20 @@ fn define_clip_for_geometry(
             wr.define_clip_chain(clip_chain_option(current_chain), [clip_id])
         },
         ClipGeometry::Path { bounds, .. } => {
-            // WebRender 0.70's quad path panics on image-mask clips, so we
-            // can't use `define_clip_image_mask` for arbitrary polygon/path
-            // clips. Keep a bounding-rect fallback for native shapes that
-            // can't be rasterized (e.g. pattern fills) and defer the real
-            // clip to vello rasterization via `ComplexClip`.
+            // WebRender 0.70's quad path panics on image-mask clips, so we can't use `define_clip_image_mask` for arbitrary polygon/path clips.
             let clip_id = wr.define_clip_rect(spatial_id, *bounds);
             wr.define_clip_chain(clip_chain_option(current_chain), [clip_id])
         },
     };
 
-    // Every clip geometry is also carried as a `ComplexClip` so CPU-rasterized
-    // shapes (paths/polygons/polylines) get the clip too: their native clip
-    // chain is only applied to native primitives, and `rasterize_bez` pushes
-    // rasters with the *outer* SVG clip chain.
+    // Every clip geometry is also carried as a `ComplexClip` so CPU-rasterized shapes (paths/polygons/polylines) get the clip too: their native clip chain ...
     if let Some(clip) = clip_geometry_to_complex_clip(geometry) {
         complex.push(clip);
     }
     chain
 }
 
-/// Resolve a node's `clip-path` reference into a WebRender clip chain plus any
-/// complex (polygon/path) clips that must be applied during rasterization.
-///
-/// Returns `(clip_chain, complex_clips)`. When no clip-path is present, both
-/// are returned unchanged (`parent_clip_chain` and an empty list).
+/// Resolve a node's `clip-path` reference into a WebRender clip chain plus any complex (polygon/path) clips that must be applied during rasterization.
 pub(crate) fn resolve_node_clip_path(
     node: &SvgNode,
     svg_origin: &LayoutPoint,
@@ -127,20 +103,14 @@ pub(crate) fn resolve_node_clip_path(
     wr: &mut DisplayListBuilder,
     defs: Defs<'_>,
 ) -> (ClipChainId, Vec<ComplexClip>) {
-    // `url(#…)` clip-path takes precedence over an inline basic shape; a CSS
-    // `clip-path` value is one or the other.
+    // `url(#…)` clip-path takes precedence over an inline basic shape; a CSS `clip-path` value is one or the other.
     if let Some(clip_def) = node
         .style
         .clip_path
         .as_ref()
         .and_then(|c| c.resolve(&defs.clip_paths))
     {
-        // `objectBoundingBox` clip coordinates are fractions of the *clipped
-        // element's* bounding box, so resolve that bbox once and scale every
-        // clip shape against it (falling back to identity → an empty clip). The
-        // bbox is the element that ultimately references the clip, so it is
-        // shared across the whole nested `clip-path` chain (a `<clipPath>`
-        // establishes no bbox of its own).
+        // `objectBoundingBox` clip coordinates are fractions of the *clipped element's* bounding box, so resolve that bbox once and scale every clip shape ...
         let bbox = Some(node_local_bounds(node));
         let mut complex = Vec::new();
         let current_chain = resolve_clip_path_def(
@@ -170,13 +140,7 @@ pub(crate) fn resolve_node_clip_path(
     (parent_clip_chain, Vec::new())
 }
 
-/// Flatten one `<clipPath>` definition — and any `clip-path` it itself carries —
-/// into a WebRender clip chain plus the vello [`ComplexClip`]s.
-///
-/// A `clip-path` on the `<clipPath>` element clips the definition's own
-/// content, so its clip entries are emitted before the content's and the two
-/// intersect (exactly the nested-clipping semantics). Recursion is bounded by
-/// `visited` to keep cyclic references from overflowing the stack.
+/// Flatten one `<clipPath>` definition — and any `clip-path` it itself carries — into a WebRender clip chain plus the vello [`ComplexClip`]s.
 #[allow(clippy::too_many_arguments)]
 fn resolve_clip_path_def(
     clip_def: &ClipPathDef,
@@ -216,11 +180,7 @@ fn resolve_clip_path_def(
     let space = ClipSpace::new(*svg_origin, clip_def.clip_path_units, bbox);
     let mut geometries: Vec<ClipGeometry> = Vec::new();
     clip_def.root.for_each_effect_leaf(&mut |leaf, style| {
-        // `clip-rule` is inherited: the `<clipPath>` element's rule is the
-        // default, and a leaf's own `evenodd` overrides it. A leaf that
-        // explicitly sets `nonzero` is indistinguishable from one that never
-        // set it, so it also inherits — which only diverges from the spec in
-        // the pathological "explicit nonzero inside an evenodd clipPath" case.
+        // `clip-rule` is inherited: the `<clipPath>` element's rule is the default, and a leaf's own `evenodd` overrides it.
         let rule = if style.clip_rule == FillRule::EvenOdd {
             FillRule::EvenOdd
         } else {
@@ -233,10 +193,7 @@ fn resolve_clip_path_def(
 
     match geometries.len() {
         0 => {
-            // An empty `<clipPath>` clips everything (nothing is inside it), so
-            // the referencing element must not render — matching Chrome. Express
-            // this as a zero-area clip rect: WebRender clips everything outside
-            // it, and the vello `ComplexClip` carries a zero-area path too.
+            // An empty `<clipPath>` clips everything (nothing is inside it), so the referencing element must not render — matching Chrome.
             let empty = ClipGeometry::Rect {
                 bounds: LayoutRect::zero(),
             };
@@ -248,9 +205,7 @@ fn resolve_clip_path_def(
                 define_clip_for_geometry(&geometries[0], spatial_id, current_chain, wr, complex);
         },
         _ => {
-            // Several shapes in one `<clipPath>` union together (SVG), but
-            // WebRender clip chains intersect (AND) — merge the outlines into a
-            // single non-zero-fill path that forces vello rasterization.
+            // Several shapes in one `<clipPath>` union together (SVG), but WebRender clip chains intersect (AND) — merge the outlines into a single non-zero-fill ...
             if let Some(union) = union_clip_geometry(&geometries) {
                 current_chain =
                     define_clip_for_geometry(&union, spatial_id, current_chain, wr, complex);
@@ -264,12 +219,6 @@ fn resolve_clip_path_def(
 
 
 /// Build individual clip chains for each mask shape, one per shape.
-///
-/// Returns `None` when no mask is present.
-/// Returns `Some(vec![...])` with one [`MaskClip`] per mask shape.
-///
-/// Each clip chain combines the parent clip AND one mask shape. Rendering the
-/// shape once per mask clip achieves union (OR) behavior.
 pub(crate) fn build_mask_clips(
     node: &SvgNode,
     svg_origin: &LayoutPoint,
@@ -284,8 +233,7 @@ pub(crate) fn build_mask_clips(
         .as_ref()
         .and_then(|m| m.resolve(&defs.masks))?;
 
-    // Honour `maskContentUnits` for the geometric-clip fallback (reached only
-    // when mask content cannot be CPU-rasterized).
+    // Honour `maskContentUnits` for the geometric-clip fallback (reached only when mask content cannot be CPU-rasterized).
     let units = match mask_def.content_units {
         MaskContentUnits::ObjectBoundingBox => ClipPathUnits::ObjectBoundingBox,
         MaskContentUnits::UserSpaceOnUse => ClipPathUnits::UserSpaceOnUse,
@@ -294,8 +242,7 @@ pub(crate) fn build_mask_clips(
 
     let mut masks = Vec::new();
     mask_def.root.for_each_effect_leaf(&mut |leaf, _style| {
-        // Masks use luminance/alpha, not the shape's `clip-rule`, so always
-        // resolve mask geometry with the default non-zero fill rule.
+        // Masks use luminance/alpha, not the shape's `clip-rule`, so always resolve mask geometry with the default non-zero fill rule.
         let Some(geometry) = leaf_clip_geometry(leaf, space, FillRule::NonZero) else {
             return;
         };
@@ -327,8 +274,7 @@ pub(crate) fn build_mask_clips(
                 path,
                 fill_rule,
             } => {
-                // Same fallback as clip-path: bounding-rect clip for native
-                // shapes, real clip deferred to rasterization.
+                // Same fallback as clip-path: bounding-rect clip for native shapes, real clip deferred to rasterization.
                 let clip_id = wr.define_clip_rect(spatial_id, bounds);
                 (
                     wr.define_clip_chain(clip_chain_option(parent_clip_chain), [clip_id]),

@@ -3,12 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG transform types.
-//!
-//! SVG spec: <https://www.w3.org/TR/SVG2/coords.html#InterfaceSVGTransform>
-//!
-//! **No WebRender dependency** — pure data types only. Parsing the raw
-//! `transform` attribute lives in the layout layer
-//! (`components/layout/svg/primitives/transforms.rs`).
 
 use malloc_size_of_derive::MallocSizeOf;
 
@@ -26,6 +20,5 @@ pub enum TransformOp {
     /// Skew along the Y axis by the given angle in degrees.
     SkewY(f32),
     /// Arbitrary 2D transform matrix: matrix(a, b, c, d, e, f).
-    /// Represents the transform: [a c e; b d f; 0 0 1]
     Matrix([f32; 6]),
 }

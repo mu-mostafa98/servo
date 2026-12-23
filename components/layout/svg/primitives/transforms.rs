@@ -2,18 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! Conversion of Stylo/CSS transform operations into the SVG engine's
-//! [`TransformOp`] type, plus parsing of the raw SVG `transform` attribute.
+//! Conversion of Stylo/CSS transform operations into the SVG engine's [`TransformOp`] type, plus parsing of the raw SVG `transform` attribute.
 
 use servo_svg::transform::TransformOp;
 use svgtypes::{TransformListParser, TransformListToken};
 
-/// Convert a CSS `transform` property from Stylo's [`ComputedValues`] into
-/// the SVG engine's [`TransformOp`] list, honoring `transform-origin`.
-///
-/// The origin (in user units) is applied as `translate(origin) · transform ·
-/// translate(-origin)`, so that e.g. `scale()` expands about the origin point
-/// in all directions instead of only down-right from the viewport's top-left.
+/// Convert a CSS `transform` property from Stylo's [`ComputedValues`] into the SVG engine's [`TransformOp`] list, honoring `transform-origin`.
 pub(crate) fn css_transform_from_computed(
     values: &style::properties::ComputedValues,
     reference_width: f32,
@@ -26,17 +20,10 @@ pub(crate) fn css_transform_from_computed(
     if list.0.is_empty() {
         return Vec::new();
     }
-    // `translate()`/`translateX()`/`translateY()` percentages resolve against
-    // the same reference box as `transform-origin` (the default `transform-box:
-    // view-box`, i.e. the nearest SVG viewport), so thread the reference
-    // dimensions through instead of resolving them against `None` (which would
-    // silently collapse every percentage to 0 and leave the element unmoved).
+    // `translate()`/`translateX()`/`translateY()` percentages resolve against the same reference box as `transform-origin` (the default `transform-box ...
     let ops = convert_transform_operations(&list.0, reference_width, reference_height);
 
-    // `transform-origin` applies to the CSS `transform` property only (the SVG
-    // `transform` attribute always transforms about the coordinate origin).
-    // Percentages resolve against the nearest SVG viewport (the default
-    // `transform-box: view-box`), threaded in as `reference_width`/`height`.
+    // `transform-origin` applies to the CSS `transform` property only (the SVG `transform` attribute always transforms about the coordinate origin).
     let origin = &values.get_box().transform_origin;
     let ox = ToAbsoluteLength::to_pixel_length(
         &origin.horizontal,
@@ -129,19 +116,13 @@ fn convert_transform_operations(
 }
 
 /// Parse a raw SVG `transform` attribute string into a list of [`TransformOp`]s.
-///
-/// Delegates to [`svgtypes::TransformListParser`] for SVG-spec-compliant parsing,
-/// then maps each token to [`TransformOp`].  Expands `rotate(a, cx, cy)` into a
-/// single [`TransformOp::Rotate`] rather than the three‑token decomposition
-/// that `svgtypes` produces by default.
 pub(crate) fn parse_transform_str(attr: &str) -> Vec<TransformOp> {
     let parser = TransformListParser::from(attr);
     let tokens: Vec<TransformListToken> = parser.filter_map(|r| r.ok()).collect();
     let mut ops = Vec::with_capacity(tokens.len());
     let mut i = 0;
     while i < tokens.len() {
-        // Collapse svgtypes's 3‑token expand for rotate(a, cx, cy):
-        //   Translate(cx, cy) + Rotate(a) + Translate(-cx, -cy) → Rotate(a, cx, cy)
+        // Collapse svgtypes's 3‑token expand for rotate(a, cx, cy): Translate(cx, cy) + Rotate(a) + Translate(-cx, -cy) → Rotate(a, cx, cy)
         if i + 2 < tokens.len() &&
             let (
                 TransformListToken::Translate { tx: cx, ty: cy },

@@ -24,41 +24,26 @@ use crate::render::renderer::{
 use crate::{CachedRaster, RasterSink, RasterizedImage};
 
 /// Maximum pixmap size (in device pixels) for a cacheable uncropped raster.
-///
-/// Larger shapes keep the viewport-clipped pixmap (whose cache key pins the
-/// position, because cropping depends on placement) so off-screen geometry
-/// cannot size an enormous pixmap.
 const MAX_UNCROPPED_RASTER_PIXELS: f64 = 4_194_304.0;
 
 /// Tolerance for flattening bezier curves into line segments.
-/// Lower values = smoother curves, more segments.
-/// 0.1 px is invisible to the user at any reasonable zoom level.
 const FLATTEN_TOLERANCE: f64 = 0.1;
 
 /// A resolved paint for rasterization — either a solid color or a gradient.
 pub(crate) enum ResolvedPaint {
     Solid(AlphaColor<Srgb>),
-    /// A gradient plus an optional paint transform.  Radial gradients in
-    /// `objectBoundingBox` units become elliptical under a non-uniform bounding
-    /// box (§13.2.2), but peniko's `Gradient` models only circular radii — the
-    /// ellipse is encoded as a circle plus a non-uniform paint transform (see
-    /// [`radial_to_peniko`]).  A radial gradient with a `gradientTransform` is
-    /// likewise a circle in its own coordinate space plus the paint transform
-    /// that places it (see [`transformed_radial_to_peniko`]).
+    /// A gradient plus an optional paint transform.
     Gradient(Gradient, Option<vello_cpu::kurbo::Affine>),
 }
 
 /// Renders an SVG `<path>` via vello_cpu (solid or gradient, preserving curves).
 impl Render for Path {
     fn render(&self, ctx: &mut RenderContext) {
-        // Round-trip the model path back into kurbo space for the native/bez
-        // pipeline.
+        // Round-trip the model path back into kurbo space for the native/bez pipeline.
         let bez = path_data_to_bez(&self.path);
 
         if ctx.native_rendering {
             // Pattern content: render natively so reference frames apply.
-            // Stroke each subpath independently (no connecting segments);
-            // fill only closed paths.
             let has_close = bez
                 .elements()
                 .iter()
@@ -101,8 +86,7 @@ impl Render for Path {
             return;
         }
 
-        // CPU-rasterized shapes bypass reference frames, so fold the nested
-        // viewBox translation into the raster position explicitly.
+        // CPU-rasterized shapes bypass reference frames, so fold the nested viewBox translation into the raster position explicitly.
         let raster_origin = LayoutPoint::new(
             ctx.svg_origin.x + ctx.raster_offset.x,
             ctx.svg_origin.y + ctx.raster_offset.y,
@@ -139,8 +123,7 @@ pub(crate) fn line_cap_to_kurbo(cap: LineCap) -> vello_cpu::kurbo::Cap {
     }
 }
 
-/// Map an SVG [`LineJoin`] to kurbo's [`Join`]. `miter-clip` and `arcs` have no
-/// direct kurbo equivalent; approximate them as miter and round respectively.
+/// Map an SVG [`LineJoin`] to kurbo's [`Join`].
 pub(crate) fn line_join_to_kurbo(join: LineJoin) -> vello_cpu::kurbo::Join {
     match join {
         LineJoin::Miter | LineJoin::MiterClip => vello_cpu::kurbo::Join::Miter,
@@ -151,9 +134,7 @@ pub(crate) fn line_join_to_kurbo(join: LineJoin) -> vello_cpu::kurbo::Join {
 
 /// Convert an euclid `Transform2D` to a kurbo `Affine`.
 pub(crate) fn transform_to_affine(xform: &Transform2D<f32, (), ()>) -> vello_cpu::kurbo::Affine {
-    // euclid (column-vector):  x' = m11·x + m21·y + m31, y' = m12·x + m22·y + m32
-    // kurbo Affine (augmented): | a c e |   x' = a·x + c·y + e
-    //                           | b d f |   y' = b·x + d·y + f
+    // euclid (column-vector): x' = m11·x + m21·y + m31, y' = m12·x + m22·y + m32 kurbo Affine (augmented): | a c e | x' = a·x + c·y + e | b d f | y' = b·x ...
     vello_cpu::kurbo::Affine::new([
         xform.m11 as f64,
         xform.m12 as f64,
@@ -164,12 +145,7 @@ pub(crate) fn transform_to_affine(xform: &Transform2D<f32, (), ()>) -> vello_cpu
     ])
 }
 
-/// Rasterize a `BezPath` (solid fill/stroke or gradient) via vello_cpu into a
-/// [`RasterizedImage`], uploaded and pushed inline through `sink`.
-///
-/// `shape_ci` is the referencing shape's effective `color-interpolation`
-/// (resolved to `Srgb`/`LinearRGB`); a gradient's own authored value still
-/// takes precedence over it.
+/// Rasterize a `BezPath` (solid fill/stroke or gradient) via vello_cpu into a [`RasterizedImage`], uploaded and pushed inline through `sink`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rasterize_bez(
     bez: &BezPath,
@@ -205,11 +181,7 @@ pub(crate) fn rasterize_bez(
         return;
     };
 
-    // Phase 1 raster cache: identical shape content is rasterized once. The
-    // key excludes translation (Phase 2), so moving a shape without changing
-    // its geometry, paint or scale reuses the pixels too. Sub-viewport
-    // clipping crops the pixmap by position, and masks/complex clips alter the
-    // pixels, so those bypass the cache.
+    // Phase 1 raster cache: identical shape content is rasterized once.
     let cacheable = sink.raster_cache.is_some() &&
         complex_clips.is_empty() &&
         alpha_mask.is_none() &&
@@ -279,8 +251,7 @@ pub(crate) fn rasterize_bez(
     let mut resources = vello_cpu::Resources::new();
     let mut target = vello_cpu::Pixmap::new(w, h);
 
-    // Scale to device resolution, then offset the path so it sits inside the
-    // device-resolution pixmap.
+    // Scale to device resolution, then offset the path so it sits inside the device-resolution pixmap.
     let mut bez_local = bez_scaled;
     bez_local.apply_affine(vello_cpu::kurbo::Affine::scale_non_uniform(
         scale as f64,
@@ -291,12 +262,7 @@ pub(crate) fn rasterize_bez(
         translate_y,
     )));
 
-    // Apply polygon/path clip-paths (and complex mask shapes) as vello clip
-    // paths. Their geometry is already translated by `cur_origin` (the node's
-    // translation-only origin), which matches `node_xform`'s translation for
-    // translate-only transforms. They still need the viewBox scale, the device
-    // scale, and the bbox translation to land in pixmap space — the same
-    // transforms applied to `bez_local` after `node_xform`.
+    // Apply polygon/path clip-paths (and complex mask shapes) as vello clip paths.
     for clip in complex_clips {
         let mut clip_local = clip.path.clone();
         clip_local.apply_affine(vello_cpu::kurbo::Affine::scale_non_uniform(
@@ -355,15 +321,9 @@ pub(crate) fn rasterize_bez(
                     .with_caps(line_cap_to_kurbo(s.line_cap))
                     .with_join(line_join_to_kurbo(s.line_join))
                     .with_miter_limit(s.miter_limit.max(1.0) as f64);
-            // Dash lengths/offset are in user units, so scale them by the
-            // same factor as the path (viewBox scale × node-transform scale
-            // × device scale) before handing them to kurbo, which implements
-            // SVG's odd-length-doubling rule.
+            // Dash lengths/offset are in user units, so scale them by the same factor as the path (viewBox scale × node-transform scale × device scale) before ...
             if let Some(dashes) = &s.dash_array {
-                // SVG 2 `pathLength`: calibrate dash lengths/offset by the ratio
-                // of the actual path length to the author-specified length, so
-                // the dash pattern spans the path as the author intended
-                // regardless of the real geometry.
+                // SVG 2 `pathLength`: calibrate dash lengths/offset by the ratio of the actual path length to the author-specified length, so the dash pattern spans ...
                 let calibration = match path_length {
                     Some(pl) if pl > 0.0 && pl.is_finite() => {
                         (bez.perimeter(FLATTEN_TOLERANCE) / pl as f64).max(1e-6)
@@ -389,18 +349,13 @@ pub(crate) fn rasterize_bez(
         .flat_map(|p| [p.r, p.g, p.b, p.a])
         .collect();
 
-    // Position and size of the raster in the target space (the space of
-    // `svg_origin`), before any sub-viewport clip is applied. `x`/`y` are in
-    // layout space; `width`/`height` are device pixels.
+    // Position and size of the raster in the target space (the space of `svg_origin`), before any sub-viewport clip is applied.
     let mut raster_x = svg_origin.x + origin_x as f32;
     let mut raster_y = svg_origin.y + origin_y as f32;
     let mut raster_w = w as u32;
     let mut raster_h = h as u32;
 
-    // Clip the raster to the sub-viewport rect (when present), cropping the
-    // pixmap data and repositioning it so only the visible part remains. The
-    // clip rect lives in the same layout space as `svg_origin`, so pixel
-    // offsets are scaled by the device factor.
+    // Clip the raster to the sub-viewport rect (when present), cropping the pixmap data and repositioning it so only the visible part remains.
     if cropped && let Some(clip) = clip_rect {
         let css_w = raster_w as f32 / scale;
         let css_h = raster_h as f32 / scale;
@@ -431,11 +386,7 @@ pub(crate) fn rasterize_bez(
         raster_h = ch;
     }
 
-    // Multiply the content's alpha by a rasterized luminance/alpha mask. The
-    // mask raster lives in the same layout space as `svg_origin`, so each
-    // content pixel is mapped through the shared layout coordinate system into
-    // the mask's device-resolution pixmap. Pixels outside the mask's bounding
-    // region are fully hidden (alpha 0).
+    // Multiply the content's alpha by a rasterized luminance/alpha mask.
     if let Some(mask) = alpha_mask {
         let mask_w = mask.width as usize;
         for row in 0..raster_h {
@@ -456,10 +407,7 @@ pub(crate) fn rasterize_bez(
                     let myi = my as usize;
                     mask.data[((myi * mask_w + mxi) * 4) + 3] as f32 / 255.0
                 };
-                // `rgba` is premultiplied (vello_cpu produces premultiplied
-                // pixels, and the raster is uploaded as PremultipliedAlpha), so
-                // scaling the mask into the alpha must scale RGB by the same
-                // factor to keep the unpremultiplied color unchanged.
+                // `rgba` is premultiplied (vello_cpu produces premultiplied pixels, and the raster is uploaded as PremultipliedAlpha), so scaling the mask into the ...
                 rgba[idx + 0] = (rgba[idx + 0] as f32 * mask_alpha).round() as u8;
                 rgba[idx + 1] = (rgba[idx + 1] as f32 * mask_alpha).round() as u8;
                 rgba[idx + 2] = (rgba[idx + 2] as f32 * mask_alpha).round() as u8;
@@ -472,8 +420,7 @@ pub(crate) fn rasterize_bez(
     rgba.hash(&mut hasher);
     let hash = hasher.finish();
 
-    // Store the pixels for reuse (Phase 1 raster cache), sharing the same
-    // allocation with the image-cache upload below.
+    // Store the pixels for reuse (Phase 1 raster cache), sharing the same allocation with the image-cache upload below.
     let data = std::sync::Arc::new(rgba);
     if let (Some(cache), Some(key)) = (sink.raster_cache, cache_key) {
         cache.put(
@@ -524,10 +471,7 @@ pub(crate) fn apply_paint(context: &mut vello_cpu::RenderContext, paint: Resolve
 pub(crate) fn scale_paint(mut paint: ResolvedPaint, scale: f64) -> ResolvedPaint {
     if let ResolvedPaint::Gradient(g, transform) = &mut paint {
         scale_gradient(g, scale);
-        // The paint transform lives in the same space as the gradient geometry,
-        // so it must scale to device space too.  Conjugating a scale-around-a-
-        // center transform by a uniform scale scales its center while leaving the
-        // (non-uniform) scale factor unchanged.
+        // The paint transform lives in the same space as the gradient geometry, so it must scale to device space too.
         if let Some(t) = transform {
             let uniform = vello_cpu::kurbo::Affine::scale(scale);
             *t = uniform * *t * vello_cpu::kurbo::Affine::scale(1.0 / scale);
@@ -606,8 +550,7 @@ pub(crate) fn resolve_stroke_paint(
     )
 }
 
-/// Shared paint-server resolution for fill and stroke, which differ only in
-/// their per-paint opacity.
+/// Shared paint-server resolution for fill and stroke, which differ only in their per-paint opacity.
 fn resolve_paint(
     paint_server: &Option<PaintServer>,
     paint_opacity: f32,
@@ -624,9 +567,7 @@ fn resolve_paint(
         Some(PaintServer::Gradient(def)) => {
             let (mut gradient, transform) =
                 gradient_def_to_peniko(def.as_ref(), w, h, viewbox_scale, bbox, shape_ci)?;
-            // Gradients carry their alpha in the stop colors, so `fill-opacity`/
-            // `stroke-opacity`/`opacity` must be folded in by scaling every
-            // stop's premultiplied components (mirrors the solid-paint branch).
+            // Gradients carry their alpha in the stop colors, so `fill-opacity`/ `stroke-opacity`/`opacity` must be folded in by scaling every stop's premultiplied ...
             scale_gradient_opacity(&mut gradient, paint_opacity * node_opacity);
             Some(ResolvedPaint::Gradient(gradient, transform))
         },
@@ -634,8 +575,7 @@ fn resolve_paint(
             color,
             paint_opacity * node_opacity,
         ))),
-        // Pattern content is tiled by the native renderer; `context-fill`/
-        // `context-stroke` and broken references rasterize as no paint.
+        // Pattern content is tiled by the native renderer; `context-fill`/ `context-stroke` and broken references rasterize as no paint.
         Some(PaintServer::Pattern(_)) |
         Some(PaintServer::Ref { .. }) |
         Some(PaintServer::ContextFill) |
@@ -644,8 +584,7 @@ fn resolve_paint(
     }
 }
 
-/// Convert a [`GradientDef`] to a [`Gradient`] for rasterization.  `None`
-/// means the gradient paints nothing (non-invertible `gradientTransform`).
+/// Convert a [`GradientDef`] to a [`Gradient`] for rasterization.
 fn gradient_def_to_peniko(
     def: &GradientDef,
     w: f32,
@@ -674,9 +613,7 @@ fn linear_to_peniko(
 ) -> Gradient {
     let (x1, y1, x2, y2) = match lg.units {
         GradientUnits::ObjectBoundingBox => {
-            // Project in the normalized object-bounding-box space (Chrome's
-            // behavior): non-uniform bbox scaling does not preserve perpendicular
-            // projection, so projecting in the raw scaled box skews diagonals.
+            // Project in the normalized object-bounding-box space (Chrome's behavior): non-uniform bbox scaling does not preserve perpendicular projection, so ...
             let (x1, y1, x2, y2) =
                 crate::render::renderer::gradient::object_bbox_linear_fractions(lg);
             crate::render::renderer::gradient::object_bbox_linear_endpoints(
@@ -697,22 +634,12 @@ fn linear_to_peniko(
     g.extend = spread_to_extend(lg.spread_method);
     g.stops = stops_to_colorstops(&lg.stops);
     g.interpolation_cs = gradient_ci_to_tag(resolve_gradient_ci(lg.color_interpolation, shape_ci));
-    // SVG gradients interpolate stop colors in *unpremultiplied* (straight)
-    // alpha space, unlike CSS `linear-gradient()` which premultiplies. With
-    // premultiplied interpolation a `white@1 → black@0` ramp fades a constant
-    // white, but SVG (and Chrome/Skia) fades through gray, so the stop color
-    // itself darkens as the alpha falls. This is the "transparent == transparent
-    // black" behavior documented for SVG `stop-color`.
+    // SVG gradients interpolate stop colors in *unpremultiplied* (straight) alpha space, unlike CSS `linear-gradient()` which premultiplies.
     g.interpolation_alpha_space = InterpolationAlphaSpace::Unpremultiplied;
     g
 }
 
-/// Convert a radial gradient to a [`Gradient`]: in pixmap-local coordinates,
-/// or — when it carries a `gradientTransform` — in its own coordinate space
-/// plus the paint transform that places it (see [`transformed_radial_to_peniko`]).
-///
-/// Returns `None` when the gradient paints nothing (a non-invertible
-/// `gradientTransform`).
+/// Convert a radial gradient to a [`Gradient`]: in pixmap-local coordinates, or — when it carries a `gradientTransform` — in its own coordinate space ...
 fn radial_to_peniko(
     rg: &crate::model::document::RadialGradient,
     w: f32,
@@ -721,19 +648,12 @@ fn radial_to_peniko(
     bbox: &kurbo::Rect,
     shape_ci: ColorInterpolation,
 ) -> Option<(Gradient, Option<vello_cpu::kurbo::Affine>)> {
-    // `gradientTransform` is a general affine: under it the gradient circle can
-    // become a rotated ellipse, which the circle-plus-axis-aligned-scale
-    // encoding below cannot express.  Transformed gradients therefore stay in
-    // their own coordinate space instead.
+    // `gradientTransform` is a general affine: under it the gradient circle can become a rotated ellipse, which the circle-plus-axis-aligned-scale encoding ...
     if !rg.transform.is_empty() {
         return transformed_radial_to_peniko(rg, w, h, viewbox_scale, bbox, shape_ci);
     }
 
-    // Resolve the center, focal point, outer radii, and focal radius into the
-    // pixmap-local (bbox-relative) space.  For `objectBoundingBox` units the
-    // outer radius resolves against *both* bbox dimensions (§13.2.2): a
-    // non-square bounding box turns the conceptually-circular gradient into an
-    // ellipse.  `userSpaceOnUse` is uniform, so its gradient is a circle.
+    // Resolve the center, focal point, outer radii, and focal radius into the pixmap-local (bbox-relative) space.
     let (cx, cy, rx, ry, fx, fy, fr) = match rg.units {
         GradientUnits::ObjectBoundingBox => (
             rg.cx.to_object_bbox() * w,
@@ -759,11 +679,7 @@ fn radial_to_peniko(
         },
     };
 
-    // peniko's `Gradient` models only circular radii, so an ellipse (rx != ry) is
-    // expressed as a circle of radius `rx` plus a paint transform that scales `y`
-    // by `ry / rx` about the center.  The gradient — including its focal point —
-    // is evaluated in that circle space, so the focal point is pre-transformed
-    // into it as well.
+    // peniko's `Gradient` models only circular radii, so an ellipse (rx != ry) is expressed as a circle of radius `rx` plus a paint transform that scales ...
     let is_ellipse = rx > 0.0 && ry > 0.0 && (rx - ry).abs() > f32::EPSILON;
     let paint_transform = if is_ellipse {
         let k = (ry / rx) as f64;
@@ -793,12 +709,6 @@ fn radial_to_peniko(
 }
 
 /// [`radial_to_peniko`] for a gradient carrying a `gradientTransform`.
-///
-/// The geometry stays in the gradient's own coordinate space — the unit
-/// bounding-box square for `objectBoundingBox`, user space for
-/// `userSpaceOnUse` — where it is still a circle, and the paint transform
-/// carries the whole placement: `gradientTransform` first, then the
-/// bounding-box scale, or the viewBox scale and the bbox origin.
 fn transformed_radial_to_peniko(
     rg: &crate::model::document::RadialGradient,
     w: f32,
@@ -845,8 +755,7 @@ fn transformed_radial_to_peniko(
             )
         },
     };
-    // A non-invertible placement leaves no gradient space to sample from; as in
-    // Chrome, such a gradient paints nothing.
+    // A non-invertible placement leaves no gradient space to sample from; as in Chrome, such a gradient paints nothing.
     if !placement.is_finite() || placement.determinant() == 0.0 {
         return None;
     }
@@ -861,9 +770,7 @@ fn transformed_radial_to_peniko(
     ))
 }
 
-/// Build the peniko [`Gradient`] whose radial geometry — focal point, focal
-/// radius, center and outer radius — is given in the space the gradient is
-/// evaluated in, with `paint_transform` mapping that space to the pixmap.
+/// Build the peniko [`Gradient`] whose radial geometry — focal point, focal radius, center and outer radius — is given in the space the gradient is ...
 fn radial_gradient(
     rg: &crate::model::document::RadialGradient,
     focal: vello_cpu::kurbo::Point,
@@ -882,14 +789,12 @@ fn radial_gradient(
     g.extend = spread_to_extend(rg.spread_method);
     g.stops = stops_to_colorstops(&rg.stops);
     g.interpolation_cs = gradient_ci_to_tag(resolve_gradient_ci(rg.color_interpolation, shape_ci));
-    // Same as `linear_to_peniko`: SVG radial gradients interpolate stop colors
-    // in unpremultiplied (straight) alpha space, matching Chrome/Skia.
+    // Same as `linear_to_peniko`: SVG radial gradients interpolate stop colors in unpremultiplied (straight) alpha space, matching Chrome/Skia.
     g.interpolation_alpha_space = InterpolationAlphaSpace::Unpremultiplied;
     (g, paint_transform)
 }
 
-/// The effective color-interpolation of a gradient: the gradient's own authored
-/// value wins; `auto` defers to the referencing shape's value (`shape_ci`).
+/// The effective color-interpolation of a gradient: the gradient's own authored value wins; `auto` defers to the referencing shape's value (`shape_ci`).
 fn resolve_gradient_ci(gradient_ci: ColorInterpolation, shape_ci: ColorInterpolation) -> ColorInterpolation {
     match gradient_ci {
         ColorInterpolation::Auto => shape_ci,
@@ -898,9 +803,6 @@ fn resolve_gradient_ci(gradient_ci: ColorInterpolation, shape_ci: ColorInterpola
 }
 
 /// Map an SVG [`ColorInterpolation`] to peniko's interpolation color space.
-///
-/// `Auto` and `Srgb` both interpolate in sRGB; `LinearRGB` uses linear-light
-/// interpolation (`ColorSpaceTag::LinearSrgb`).
 fn gradient_ci_to_tag(ci: ColorInterpolation) -> ColorSpaceTag {
     match ci {
         ColorInterpolation::LinearRGB => ColorSpaceTag::LinearSrgb,
@@ -935,12 +837,6 @@ fn spread_to_extend(spread: SpreadMethod) -> Extend {
 }
 
 /// Scale a peniko gradient's opacity by `opacity`.
-///
-/// Stop colors are stored as [`DynamicColor`] with *unpremultiplied* (straight)
-/// RGB components and separate alpha (the fourth component). Fading a gradient
-/// must scale only the alpha, keeping the unpremultiplied stop color unchanged —
-/// mirroring the solid-paint branch, which scales only alpha. Scaling all four
-/// components would also darken the color (e.g. white → gray).
 fn scale_gradient_opacity(gradient: &mut Gradient, opacity: f32) {
     if (opacity - 1.0).abs() < f32::EPSILON {
         return;
@@ -956,9 +852,7 @@ fn vello_color(c: &svgtypes::Color, opacity: f32) -> AlphaColor<Srgb> {
     AlphaColor::from_rgba8(c.red, c.green, c.blue, a)
 }
 
-/// Flatten a `BezPath` into a list of subpaths (each a sequence of points),
-/// preserving the `MoveTo` subpath boundaries so the native renderer can
-/// stroke each subpath independently (no connecting segments).
+/// Flatten a `BezPath` into a list of subpaths (each a sequence of points), preserving the `MoveTo` subpath boundaries so the native renderer can stroke ...
 fn flatten_subpaths(path: &BezPath) -> Vec<Vec<KurboPoint>> {
     let mut subpaths: Vec<Vec<KurboPoint>> = Vec::new();
     let mut current: Vec<KurboPoint> = Vec::new();
@@ -997,8 +891,7 @@ fn flatten_subpaths(path: &BezPath) -> Vec<Vec<KurboPoint>> {
 
 
 
-/// Raster placement/size for a shape, shared by rasterization and the cache-hit
-/// path (which must not rasterize but still needs the pixmap's position).
+/// Raster placement/size for a shape, shared by rasterization and the cache-hit path (which must not rasterize but still needs the pixmap's position).
 struct RasterGeometry {
     origin_x: f64,
     origin_y: f64,
@@ -1008,16 +901,11 @@ struct RasterGeometry {
     css_h: f32,
     bbox: kurbo::Rect,
     stroke_scale: f32,
-    /// Whether the pixmap was clamped to the sub-viewport. Uncropped rasters
-    /// are position-independent, so moving the shape reuses them (Phase 2).
+    /// Whether the pixmap was clamped to the sub-viewport.
     cropped: bool,
 }
 
 /// Compute the transformed path plus its raster placement and size.
-///
-/// This is the geometry half of [`rasterize_bez`]; the cache-hit path calls it
-/// to position the cached pixels at the shape's current location without
-/// touching vello_cpu.
 #[allow(clippy::too_many_arguments)]
 fn raster_geometry(
     bez: &BezPath,
@@ -1030,30 +918,24 @@ fn raster_geometry(
     clip_rect: Option<LayoutRect>,
     subpixel_origin: bool,
 ) -> Option<(BezPath, RasterGeometry)> {
-    // Approximate scalar scale of the accumulated node transform, used to keep
-    // stroke widths/dashes proportional. `sqrt(|det|)` is exact for uniform
-    // scale and a reasonable approximation for skew/rotation.
+    // Approximate scalar scale of the accumulated node transform, used to keep stroke widths/dashes proportional.
     let node_scale = (node_xform.m11 * node_xform.m22 - node_xform.m12 * node_xform.m21)
         .abs()
         .sqrt()
         .max(1e-4);
-    // CSS-space scale (viewBox × node transform), used for the stroke inset
-    // that expands the layout-space bounding box.
+    // CSS-space scale (viewBox × node transform), used for the stroke inset that expands the layout-space bounding box.
     let css_scale = viewbox_scale.0 * node_scale;
-    // Device-space scale (CSS scale × device pixel ratio), used for the stroke
-    // width/dash lengths at raster time.
+    // Device-space scale (CSS scale × device pixel ratio), used for the stroke width/dash lengths at raster time.
     let total_scale = css_scale * scale;
     let stroke_scale = if non_scaling_stroke {
         scale
     } else {
         total_scale
     };
-    // The stroke's width in the CSS space `bez_scaled` lives in: used to expand
-    // the pixmap bounds to include the (centered) stroke overhang.
+    // The stroke's width in the CSS space `bez_scaled` lives in: used to expand the pixmap bounds to include the (centered) stroke overhang.
     let stroke_css_scale = stroke_scale / scale;
 
-    // Apply the node transform (full affine: translate/scale/rotate/skew), then
-    // the viewBox scale so the pixmap is rasterized at viewport resolution.
+    // Apply the node transform (full affine: translate/scale/rotate/skew), then the viewBox scale so the pixmap is rasterized at viewport resolution.
     let mut bez_scaled = bez.clone();
     bez_scaled.apply_affine(transform_to_affine(&node_xform));
     bez_scaled.apply_affine(vello_cpu::kurbo::Affine::scale_non_uniform(
@@ -1062,8 +944,7 @@ fn raster_geometry(
     ));
 
     let mut bbox = bez_scaled.bounding_box();
-    // Expand the pixmap to include the stroke, which is centered on the path
-    // outline and would otherwise be clipped at the fill's bounding box.
+    // Expand the pixmap to include the stroke, which is centered on the path outline and would otherwise be clipped at the fill's bounding box.
     if let Some(s) = stroke {
         let half_width = s.width.get() as f64 * stroke_css_scale as f64 / 2.0;
         let join_inset = match s.line_join {
@@ -1084,9 +965,7 @@ fn raster_geometry(
             bbox.y1 + inset,
         );
     }
-    // Clamp the raster bounds to the visible sub-viewport so off-screen
-    // geometry (huge coordinates / stroke widths) can't size an enormous
-    // pixmap.
+    // Clamp the raster bounds to the visible sub-viewport so off-screen geometry (huge coordinates / stroke widths) can't size an enormous pixmap.
     let mut cropped = false;
     if let Some(clip) = clip_rect {
         let l = kurbo::Rect::new(
@@ -1105,12 +984,7 @@ fn raster_geometry(
         if inter.width() <= 0.0 || inter.height() <= 0.0 {
             return None;
         }
-        // Prefer the *uncropped* geometry when it is small enough: its pixels
-        // no longer depend on the viewport position, so moving the shape reuses
-        // the cached raster (Phase 2). WebRender clips the image item to the
-        // fragment clip rect, so the visible result is unchanged. Oversized
-        // geometry keeps the viewport-clipped pixmap so it cannot size an
-        // enormous pixmap.
+        // Prefer the *uncropped* geometry when it is small enough: its pixels no longer depend on the viewport position, so moving the shape reuses the cached ...
         let dscale = scale.max(1e-4) as f64;
         let device_area = (bbox.width() * dscale) * (bbox.height() * dscale);
         let fits_u16 = bbox.width() * dscale <= u16::MAX as f64 &&
@@ -1173,12 +1047,6 @@ fn raster_geometry(
 }
 
 /// Content fingerprint for the raster cache.
-///
-/// Deliberately excludes the translation part of `node_xform` (and the document
-/// origin), so moving a shape without changing its geometry, paint or scale
-/// reuses the cached pixels (Phase 2). Everything that changes the pixels —
-/// path geometry, resolved paint, stroke parameters, opacity, scales and the
-/// transform's linear part — is hashed.
 #[allow(clippy::too_many_arguments)]
 fn raster_content_key(
     bez: &BezPath,
@@ -1277,16 +1145,12 @@ fn raster_content_key(
             length.to_bits().hash(&mut hasher);
         },
     }
-    // Linear part only: translation is intentionally excluded so movement
-    // reuses the pixels (Phase 2).
+    // Linear part only: translation is intentionally excluded so movement reuses the pixels (Phase 2).
     node_xform.m11.to_bits().hash(&mut hasher);
     node_xform.m12.to_bits().hash(&mut hasher);
     node_xform.m21.to_bits().hash(&mut hasher);
     node_xform.m22.to_bits().hash(&mut hasher);
-    // A *cropped* pixmap depends on the viewport position, so the exact
-    // placement becomes part of the content: hash the clip rect, the document
-    // origin and the translation. Uncropped (and unclipped) shapes keep the
-    // translation-free key, so moving them reuses the cached pixels (Phase 2).
+    // A *cropped* pixmap depends on the viewport position, so the exact placement becomes part of the content: hash the clip rect, the document origin and ...
     if cropped {
         1u8.hash(&mut hasher);
         if let Some(clip) = clip_rect {
@@ -1321,9 +1185,7 @@ fn hash_kurbo_point(hasher: &mut impl Hasher, point: &KurboPoint) {
     point.y.to_bits().hash(hasher);
 }
 
-/// Hash a paint server's identity: colors by value, gradient/pattern
-/// definitions by their `Arc` identity (definitions are rebuilt when changed,
-/// which allocates a new `Arc`), and references by their resolved definition.
+/// Hash a paint server's identity: colors by value, gradient/pattern definitions by their `Arc` identity (definitions are rebuilt when changed, which ...
 fn hash_paint_server(hasher: &mut impl Hasher, paint: Option<&PaintServer>, defs: Defs<'_>) {
     let Some(paint) = paint else {
         0u8.hash(hasher);
@@ -1419,8 +1281,7 @@ mod tests {
         *pos
     }
 
-    /// Resolve `rg` against a 240x80 box at the origin, without a viewBox
-    /// scale, into its radial position and paint transform.
+    /// Resolve `rg` against a 240x80 box at the origin, without a viewBox scale, into its radial position and paint transform.
     fn resolve(
         rg: &RadialGradient,
     ) -> Option<(RadialGradientPosition, Option<vello_cpu::kurbo::Affine>)> {
@@ -1437,8 +1298,7 @@ mod tests {
         );
     }
 
-    /// Without a `gradientTransform` the gradient lives in pixmap-local space:
-    /// the ellipse of a 240x80 box is a 72px circle squeezed by 1/3 in `y`.
+    /// Without a `gradientTransform` the gradient lives in pixmap-local space: the ellipse of a 240x80 box is a 72px circle squeezed by 1/3 in `y`.
     #[test]
     fn radial_without_transform_stays_in_pixmap_space() {
         let (pos, paint_transform) =
@@ -1451,10 +1311,7 @@ mod tests {
         assert_point_approx(squeeze * Point::new(192.0, 40.0), (192.0, 40.0));
     }
 
-    /// `gradientTransform` is applied before the bounding-box scale: with
-    /// `scale(0.5)` the unit square maps onto the first quarter of a 240x80
-    /// box, so the circle stays at (0.5, 0.5) r=0.3 in gradient space while the
-    /// paint transform scales it by (120, 40).
+    /// `gradientTransform` is applied before the bounding-box scale: with `scale(0.5)` the unit square maps onto the first quarter of a 240x80 box, so the ...
     #[test]
     fn radial_object_bbox_transform_scales_gradient_space() {
         let rg = radial(
@@ -1471,9 +1328,7 @@ mod tests {
         assert_point_approx(placement * Point::new(0.5, 0.8), (60.0, 32.0));
     }
 
-    /// A rotation turns the circle into a tilted ellipse that no
-    /// circle-plus-axis-aligned scale could express; the circle itself is left
-    /// untouched and only the placement is rotated.
+    /// A rotation turns the circle into a tilted ellipse that no circle-plus-axis-aligned scale could express; the circle itself is left untouched and only ...
     #[test]
     fn radial_object_bbox_rotation_only_rotates_placement() {
         let rg = radial(
@@ -1486,8 +1341,7 @@ mod tests {
         assert_point_approx(placement * Point::new(0.5, 0.5), (-120.0, 40.0));
     }
 
-    /// `userSpaceOnUse`: the gradient stays in user space and the placement
-    /// applies the transform first, then the viewBox scale and bbox origin.
+    /// `userSpaceOnUse`: the gradient stays in user space and the placement applies the transform first, then the viewBox scale and bbox origin.
     #[test]
     fn radial_user_space_transform_precedes_viewbox_scale() {
         let mut rg = radial(
@@ -1516,8 +1370,7 @@ mod tests {
         assert_point_approx(placement * Point::new(100.0, 50.0), (-80.0, -260.0));
     }
 
-    /// A non-invertible `gradientTransform` has no gradient space to sample
-    /// from and paints nothing.
+    /// A non-invertible `gradientTransform` has no gradient space to sample from and paints nothing.
     #[test]
     fn radial_non_invertible_transform_paints_nothing() {
         for transform in [

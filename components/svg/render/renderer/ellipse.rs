@@ -8,10 +8,6 @@ use crate::model::element::shape::Ellipse;
 use crate::render::renderer::{Render, RenderContext};
 
 /// Renders an SVG `<ellipse>`.
-///
-/// LSP contract:
-/// - Delegates to [`Rectangle::render`] with 100% corner radii.
-/// - All LSP invariants are preserved through the delegation chain.
 impl Render for Ellipse {
     fn render(&self, ctx: &mut RenderContext) {
         let Some(rect) = self.to_rect() else {

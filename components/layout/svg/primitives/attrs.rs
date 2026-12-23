@@ -3,14 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG attribute parsing utilities.
-//!
-//! These functions parse raw SVG attribute strings into typed values. They
-//! live in layout (not the engine's `model`) because they are build-time
-//! converters: the DOM → [`servo_svg::model`] boundary. The engine never
-//! parses attribute strings itself.
-//!
-//! Length parsing is backed by [`svgtypes::Length`] for spec‑compliant handling
-//! of all SVG length units (`px`, `em`, `ex`, `in`, `cm`, `mm`, `pt`, `pc`, `%`).
 
 use html5ever::LocalName;
 use layout_api::LayoutElement;
@@ -30,44 +22,27 @@ pub(crate) fn get_attr(element: &ServoLayoutElement, attr: &str) -> Option<Strin
 }
 
 /// Evaluate SVG 2 conditional-processing attributes (§5.7).
-///
-/// `requiredExtensions`, `systemLanguage`, and `requiredFeatures` each act as
-/// a render test:
-/// - **absent** → the test passes;
-/// - **present, even empty** → the test fails (an empty value explicitly
-///   evaluates to false).
-///
-/// For `requiredExtensions`/`systemLanguage` a *non-empty* value also fails,
-/// because this engine supports no extension URLs and has no user-language
-/// preference to match. For the deprecated `requiredFeatures` (§5.7.5) a
-/// non-empty value passes only when every listed feature string is one the
-/// engine supports (the base static SVG feature set).
-///
-/// The element renders only when *all three* tests pass.
 pub(crate) fn conditional_processing_passes(element: &ServoLayoutElement) -> bool {
     required_extensions_pass(element) &&
         system_language_pass(element) &&
         required_features_pass(element)
 }
 
-/// `requiredExtensions` test (§5.7.3): absent passes; present (even empty)
-/// fails — this engine supports no extension URLs.
+/// `requiredExtensions` test (§5.7.3): absent passes; present (even empty) fails — this engine supports no extension URLs.
 fn required_extensions_pass(element: &ServoLayoutElement) -> bool {
     element
         .attribute_as_str(&ns!(), &LocalName::from("requiredExtensions"))
         .is_none()
 }
 
-/// `systemLanguage` test (§5.7.4): absent passes; present (even empty) fails —
-/// this engine has no user-language preference to match.
+/// `systemLanguage` test (§5.7.4): absent passes; present (even empty) fails — this engine has no user-language preference to match.
 fn system_language_pass(element: &ServoLayoutElement) -> bool {
     element
         .attribute_as_str(&ns!(), &LocalName::from("systemLanguage"))
         .is_none()
 }
 
-/// `requiredFeatures` test (§5.7.5): absent passes; empty fails; non-empty
-/// passes only if every listed feature string is supported.
+/// `requiredFeatures` test (§5.7.5): absent passes; empty fails; non-empty passes only if every listed feature string is supported.
 fn required_features_pass(element: &ServoLayoutElement) -> bool {
     let Some(value) = element.attribute_as_str(&ns!(), &LocalName::from("requiredFeatures")) else {
         return true;
@@ -76,10 +51,7 @@ fn required_features_pass(element: &ServoLayoutElement) -> bool {
     !tokens.is_empty() && tokens.iter().all(|f| SUPPORTED_FEATURES.contains(f))
 }
 
-/// Feature strings this engine supports, for the deprecated `requiredFeatures`
-/// test (§5.7.5). The engine implements the base static SVG feature set, so it
-/// matches the corresponding feature strings of both SVG 2 and SVG 1.1 (the
-/// still-widely-deployed form).
+/// Feature strings this engine supports, for the deprecated `requiredFeatures` test (§5.7.5).
 const SUPPORTED_FEATURES: &[&str] = &[
     "http://www.w3.org/TR/SVG2/feature#SVG",
     "http://www.w3.org/TR/SVG2/feature#CoreAttribute",
@@ -108,21 +80,12 @@ const SUPPORTED_FEATURES: &[&str] = &[
     "http://www.w3.org/TR/SVG11/feature#Filter",
 ];
 
-/// `true` when `tag` is an SVG-namespace element that is neither a known
-/// renderable element nor a known non-rendering element — i.e. an *unknown*
-/// element, which §5.3 says must be treated as a `<g>` (children render, styles
-/// inherit). Elements in other namespaces are excluded (they must not render).
+/// `true` when `tag` is an SVG-namespace element that is neither a known renderable element nor a known non-rendering element — i.e.
 pub(crate) fn is_unknown_svg_element(element: &ServoLayoutElement, tag: &str) -> bool {
     element.is_svg_element() && !is_non_rendering_svg_element(tag)
 }
 
 /// Known SVG element local names that must never be rendered directly (§5.3).
-///
-/// These are definition/metadata/style/effect/animation/media/font elements —
-/// content that only takes effect when *referenced* (`<defs>`, paint servers,
-/// clip paths, markers, …) or that is structurally non-graphical. Anything in
-/// the SVG namespace that is *not* listed here and *not* a known renderable
-/// element is an unknown element and renders as a `<g>`.
 fn is_non_rendering_svg_element(tag: &str) -> bool {
     matches!(
         tag,
@@ -166,19 +129,10 @@ pub(crate) fn parse_inline_style_prop(style_value: &str, prop_name: &str) -> Opt
 }
 
 
-/// The SVG initial font size (CSS `medium`), used to resolve `em`/`ex` units
-/// when no computed font size is available — e.g. presentation attributes and
-/// CSS class rules, which are applied without a resolved `font-size`.
+/// The SVG initial font size (CSS `medium`), used to resolve `em`/`ex` units when no computed font size is available — e.g.
 pub(crate) const SVG_DEFAULT_FONT_SIZE: f32 = 16.0;
 
-/// Parse a named SVG length attribute (e.g. `x="10"`, `width="50%"`).
-///
-/// Handles all CSS/SVG length units via [`svgtypes::Length`].
-/// Converts `em`/`ex`/`in`/`cm`/`mm`/`pt`/`pc` to pixels using the
-/// provided `font_size` (default 16px for SVG).
-///
-/// Percent values are returned as-is (caller must resolve against
-/// the appropriate reference dimension).
+/// Parse a named SVG length attribute (e.g.
 pub(crate) fn parse_length(
     attr: &str,
     get_attr: &dyn Fn(&str) -> Option<String>,
@@ -205,11 +159,7 @@ fn to_px(len: SvgLength, font_size: f32) -> f32 {
     }
 }
 
-/// Parse a named SVG length attribute, resolving `<percentage>` values against
-/// the given `reference` dimension (e.g. the current viewport width/height).
-///
-/// Non-percentage units are converted exactly like [`parse_length`]; a
-/// percentage is returned as `number * reference / 100`.
+/// Parse a named SVG length attribute, resolving `<percentage>` values against the given `reference` dimension (e.g.
 pub(crate) fn parse_length_resolved(
     attr: &str,
     get_attr: &dyn Fn(&str) -> Option<String>,
@@ -221,8 +171,7 @@ pub(crate) fn parse_length_resolved(
     Ok(to_px_resolved(len, font_size, reference))
 }
 
-/// Convert an [`svgtypes::Length`] to pixels, resolving a `<percentage>` against
-/// `reference`. Absolute and font-relative units delegate to [`to_px`].
+/// Convert an [`svgtypes::Length`] to pixels, resolving a `<percentage>` against `reference`.
 fn to_px_resolved(len: SvgLength, font_size: f32, reference: f32) -> f32 {
     if len.unit == svgtypes::LengthUnit::Percent {
         (len.number as f32) * reference / 100.0
@@ -231,16 +180,7 @@ fn to_px_resolved(len: SvgLength, font_size: f32, reference: f32) -> f32 {
     }
 }
 
-/// Parse a raw SVG length string with full unit support (`px`, `in`, `cm`, `mm`,
-/// `pt`, `pc`, `em`, `ex`, `%`), resolving a `<percentage>` against
-/// `percent_reference` and font-relative units against `font_size`.
-///
-/// Returns `None` when the string is not a valid length (e.g. `auto`, garbage).
-/// Unlike [`parse_length`] (which leaves a percentage unresolved for the caller
-/// to resolve against a known reference), this is the single-stop helper used by
-/// the viewport-establishing elements — root/nested `<svg>`, `<use>`, `<symbol>`,
-/// `<image>`, `<pattern>`, `<marker>` — whose `x`/`y`/`width`/`height` may carry
-/// any unit or a percentage (§8.8/§8.9).
+/// Parse a raw SVG length string with full unit support (`px`, `in`, `cm`, `mm`, `pt`, `pc`, `em`, `ex`, `%`), resolving a `<percentage>` against ...
 pub(crate) fn parse_length_value(
     value: &str,
     font_size: f32,
@@ -250,23 +190,13 @@ pub(crate) fn parse_length_value(
     Some(to_px_resolved(len, font_size, percent_reference))
 }
 
-/// Parse a single length token (for list-valued attributes such as text
-/// `x`/`y`/`dx`/`dy`) with the same full unit support as [`parse_length`]: a
-/// `<percentage>` is returned as the raw number (the caller resolves it against
-/// the appropriate reference when it has one).
+/// Parse a single length token (for list-valued attributes such as text `x`/`y`/`dx`/`dy`) with the same full unit support as [`parse_length`]: a ...
 pub(crate) fn parse_length_token(value: &str, font_size: f32) -> Option<f32> {
     let len: SvgLength = value.trim().parse().ok()?;
     Some(to_px(len, font_size))
 }
 
 /// Whether the element's effective specified `font-size` is a negative length.
-///
-/// Stylo clamps a negative `font-size` to `0` while synthesizing the SVG
-/// presentation attribute, so the computed style can no longer tell it apart
-/// from a valid `0`. Per CSS a negative `font-size` is invalid: the
-/// declaration is ignored and the initial `medium` size applies. Re-read the
-/// effective specified value — an inline `style` declaration wins over the
-/// presentation attribute — so callers can restore the initial size.
 pub(crate) fn has_negative_specified_font_size(element: &ServoLayoutElement) -> bool {
     let style_attr = get_attr(element, "style");
     let specified = style_attr
@@ -279,11 +209,6 @@ pub(crate) fn has_negative_specified_font_size(element: &ServoLayoutElement) -> 
 }
 
 /// Parse an SVG `points` attribute value into a list of coordinate pairs.
-///
-/// Used by both `<polyline>` and `<polygon>`.  Delegates to
-/// [`svgtypes::PointsParser`] for SVG-spec-compliant parsing. A missing, empty,
-/// or single-coordinate `points` value yields an empty/short list that is valid
-/// but renders nothing (SVG 2: the attribute's initial value is `none`).
 pub(crate) fn parse_points(get_attr: &dyn Fn(&str) -> Option<String>) -> Vec<Point> {
     let value = get_attr("points").unwrap_or_default();
     PointsParser::from(value.as_str())
@@ -391,8 +316,7 @@ mod tests {
 
     #[test]
     fn parse_points_missing() {
-        // A missing `points` attribute is the initial value `none`: valid but
-        // empty (renders nothing).
+        // A missing `points` attribute is the initial value `none`: valid but empty (renders nothing).
         let pts = parse_points(&|_| None);
         assert!(pts.is_empty());
     }

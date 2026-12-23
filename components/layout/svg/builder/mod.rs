@@ -3,20 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG render tree construction — assembles an [`SvgTree`] from DOM nodes.
-//!
-//! Uses the **Builder pattern**: [`SvgTreeBuilder`] accumulates state
-//! (CSS rules, definition maps) through chained methods, then produces the
-//! final tree via [`build`](SvgTreeBuilder::build).
-//!
-//! This module is split into four layers:
-//! - [`mod`] — orchestration: the builder struct and tag dispatch.
-//! - [`resolve`] — child/`<use>`/`<switch>` resolution.
-//! - [`text`] — `<text>`/`<tspan>` node assembly and font shaping.
-//! - [`image`] — `<image>` element assembly and image-key resolution.
-//!
-//! References (`url(#id)`) are left as transient `PaintServer::Ref` /
-//! `DefRef::Ref` values in the built tree and resolved at render time (see
-//! `servo_svg::document::Defs`), so the tree is immutable after build.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -54,16 +40,7 @@ mod resolve;
 mod text;
 
 
-/// A built subtree's cross-reference state, threaded up from the leaves so the
-/// cache can decide whether (and how) a subtree is reusable.
-///
-/// - `None` — no cross-reference; the subtree is cached normally.
-/// - `Simple` — a single `<use>` whose referenced target is itself free of
-///   cross-references; the target's version + style (`CrossRefFingerprint`)
-///   fingerprint it, so the `<use>` can be cached.
-/// - `Complex` — a `<textPath>`, or a `<use>` whose target itself contains a
-///   cross-reference (and any ancestor of one): the referenced content can
-///   change without bumping this subtree's version, so it is never cached.
+/// A built subtree's cross-reference state, threaded up from the leaves so the cache can decide whether (and how) a subtree is reusable.
 pub(crate) enum CrossRef {
     None,
     Simple(CrossRefFingerprint),
@@ -76,24 +53,17 @@ pub(crate) struct SvgTreeBuilder<'dom, 'a> {
     root_node: ServoLayoutNode<'dom>,
     context: &'a LayoutContext<'a>,
     css_rules: HashMap<String, HashMap<String, String>>,
-    /// Document-wide `id → DOM node` map, built once so `<use href="#id">`
-    /// references resolve in O(1) instead of re-walking the document.
+    /// Document-wide `id → DOM node` map, built once so `<use href="#id">` references resolve in O(1) instead of re-walking the document.
     element_ids: HashMap<String, ServoLayoutNode<'dom>>,
-    /// The root viewport (resolved `width`/`height` + viewBox + aspect ratio),
-    /// computed once in [`new`](SvgTreeBuilder::new) and reused by [`build`](SvgTreeBuilder::build).
+    /// The root viewport (resolved `width`/`height` + viewBox + aspect ratio), computed once in [`new`](SvgTreeBuilder::new) and reused by ...
     root_viewport: ViewportInfo,
-    /// Root viewport percentage-resolution reference dimensions (viewBox extent
-    /// when present, else the viewport `width`/`height` attributes).
+    /// Root viewport percentage-resolution reference dimensions (viewBox extent when present, else the viewport `width`/`height` attributes).
     root_vw: f32,
     root_vh: f32,
 }
 
 impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
     /// Start building from an SVG DOM element node.
-    ///
-    /// `root_width`/`root_height` are the resolved viewport dimensions (user
-    /// units) supplied by CSS layout; they feed the root [`ViewportInfo`] and,
-    /// when no viewBox is present, the percentage-resolution reference.
     pub(crate) fn new(
         node: ServoLayoutNode<'dom>,
         context: &'a LayoutContext<'a>,
@@ -104,9 +74,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         let element_ids = build_element_id_map(node);
         let root_viewport = extract_viewport_info(node, root_width, root_height);
         let (root_vw, root_vh) = viewport_reference(&root_viewport);
-        // If the class-based CSS rules changed since the last reflow, every
-        // cached subtree under this root is out of date; clear it before any
-        // lookup so this build starts from a consistent view.
+        // If the class-based CSS rules changed since the last reflow, every cached subtree under this root is out of date; clear it before any lookup so this ...
         context
             .svg_subtree_cache
             .write()
@@ -133,8 +101,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
             self.root_vw,
             self.root_vh,
         )?;
-        // The root `<svg>` is never cached, so its freshly built subtree is
-        // still uniquely owned here.
+        // The root `<svg>` is never cached, so its freshly built subtree is still uniquely owned here.
         let root = Arc::try_unwrap(root).expect("the root `<svg>` is never cached");
         let viewport = self.root_viewport.clone();
         let definitions = collect_definitions(self.root_node, &self);
@@ -150,19 +117,11 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
             markers: definitions.markers,
         };
 
-        // References (`PaintServer::Ref` / `DefRef::Ref`) are left unresolved
-        // here and bound to definitions at render time (see
-        // `servo_svg::document::Defs`), so the built tree is immutable.
+        // References (`PaintServer::Ref` / `DefRef::Ref`) are left unresolved here and bound to definitions at render time (see `servo_svg::document::Defs`) ...
         Some(Arc::new(tree))
     }
 
     /// Recursively build a render node from a DOM node.
-    ///
-    /// Returns the built subtree and its cross-reference state (see
-    /// [`CrossRef`]). A `Simple` or `Complex` subtree still makes its ancestors
-    /// uncacheable — the referenced target can change without bumping the
-    /// ancestor's version — but only `Simple` (a single `<use>` whose target is
-    /// itself cross-reference-free) is cacheable itself.
     fn build_render_node(
         &self,
         node: ServoLayoutNode<'dom>,
@@ -173,17 +132,12 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         vw: f32,
         vh: f32,
     ) -> Option<(Arc<SvgNode>, CrossRef)> {
-        // Text/whitespace/comment children produce no render node (and are never
-        // cached), so return before the cache lookup — otherwise every whitespace
-        // node between elements emits a noisy `build <node> [NoEntry]` line.
+        // Text/whitespace/comment children produce no render node (and are never cached), so return before the cache lookup — otherwise every whitespace node ...
         let Some(element) = node.as_element() else {
             return None;
         };
 
-        // A childless container renders nothing (a container's only effect is on
-        // its children), so skip it before the style/cache work — and crucially
-        // before consuming the expansion budget below, so a huge flat `<g/>` flood
-        // stays cheap and does not eat the budget meant for real content.
+        // A childless container renders nothing (a container's only effect is on its children), so skip it before the style/cache work — and crucially before ...
         if matches!(
             element.local_name().as_ref(),
             "g" | "defs" | "symbol" | "switch"
@@ -192,34 +146,20 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
             return None;
         }
 
-        // Global expansion budget: cap the total work of a single build so that
-        // pathological `<use>` graphs — exponential "billion laughs" fan-out,
-        // quadratic blow-up, command amplification — terminate (§5.6; README
-        // §9.2, issues #4–#6). Each invocation consumes one unit of budget; the
-        // cap is generous enough that legitimate documents are unaffected.
+        // Global expansion budget: cap the total work of a single build so that pathological `<use>` graphs — exponential "billion laughs" fan-out, quadratic ...
         if state.nodes >= resolve::MAX_TOTAL_NODES {
             return None;
         }
         state.nodes += 1;
 
-        // Only clean, non-root, non-shadow subtrees are cacheable. The root is
-        // excluded because it is returned by value as `SvgTree::root`; shadow
-        // subtrees (`inherited = Some`) are excluded because they carry a
-        // per-`<use>` inherited style and are never shared between uses.
+        // Only clean, non-root, non-shadow subtrees are cacheable.
         let is_root = node == root_node;
         let cacheable = inherited.is_none() && !is_root;
 
-        // The computed style is part of the cache key: it catches inherited-style
-        // changes from an ancestor (or an external stylesheet) that a version bump
-        // alone would miss. Computed once here and reused for both lookup and store.
+        // The computed style is part of the cache key: it catches inherited-style changes from an ancestor (or an external stylesheet) that a version bump ...
         let computed_style = self.computed_style(node);
 
-        // A `<use>`'s referenced target is not covered by this node's own
-        // version, so extend the cache key with the target's version + computed
-        // style. This lets a `<use>` be reused when neither it nor its target
-        // changed, instead of being rebuilt unconditionally. A target that
-        // itself contains a cross-reference is detected during the build and
-        // left uncached.
+        // A `<use>`'s referenced target is not covered by this node's own version, so extend the cache key with the target's version + computed style.
         let lookup_cross_ref = self.lookup_cross_ref_dep(node);
 
         if cacheable {
@@ -233,10 +173,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
             ) {
                 Ok(hit) => {
                     debug!(target: "svg", "reuse {}", describe(node));
-                    // A cached `<use>` is still a cross-reference for its
-                    // ancestors — its target can change without bumping their
-                    // versions — so report `Complex` to the caller even though
-                    // this entry itself was reused.
+                    // A cached `<use>` is still a cross-reference for its ancestors — its target can change without bumping their versions — so report `Complex` to the ...
                     let cross_ref = if lookup_cross_ref.is_some() {
                         CrossRef::Complex
                     } else {
@@ -285,10 +222,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         Some((subtree, cross_ref))
     }
 
-    /// Build a render node from a DOM node (no caching). This is the shared
-    /// body of the build: tag dispatch, style construction, and child
-    /// resolution. See [`SvgTreeBuilder::build_render_node`] for the cache
-    /// wrapper around it.
+    /// Build a render node from a DOM node (no caching).
     fn build_node(
         &self,
         node: ServoLayoutNode<'dom>,
@@ -301,10 +235,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
     ) -> Option<(SvgNode, CrossRef)> {
         let element = node.as_element()?;
 
-        // §5.7 conditional processing: an element whose `requiredExtensions`,
-        // `systemLanguage`, or `requiredFeatures` test fails is not rendered
-        // anywhere — including as a child of a `<switch>` or inside a definition
-        // container.
+        // §5.7 conditional processing: an element whose `requiredExtensions`, `systemLanguage`, or `requiredFeatures` test fails is not rendered anywhere — ...
         if !conditional_processing_passes(&element) {
             return None;
         }
@@ -322,10 +253,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
             );
         }
 
-        // A nested `<svg>` (any `<svg>` except the root) establishes its own
-        // viewport; its own geometry and its children resolve percentages
-        // against that viewport. The root's viewport is handled via
-        // `SvgTree::viewport`.
+        // A nested `<svg>` (any `<svg>` except the root) establishes its own viewport; its own geometry and its children resolve percentages against that ...
         let viewport = if tag_name == "svg" && node != root_node {
             extract_nested_viewport(node, vw, vh)
         } else {
@@ -385,9 +313,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         ))
     }
 
-    /// The computed style of `node`, used as the style-change half of the cache
-    /// key. `None` for nodes that have no style data (unstyled nodes), which the
-    /// cache treats as equal only to another `None`.
+    /// The computed style of `node`, used as the style-change half of the cache key.
     fn computed_style(
         &self,
         node: ServoLayoutNode<'dom>,
@@ -451,9 +377,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
             );
     }
 
-    /// Resolve a `<use>` element's `href`/`xlink:href` reference to the
-    /// referenced DOM node. Returns `None` for a non-`<use>` element or an
-    /// unresolvable reference.
+    /// Resolve a `<use>` element's `href`/`xlink:href` reference to the referenced DOM node.
     fn resolve_use_target(&self, node: ServoLayoutNode<'dom>) -> Option<ServoLayoutNode<'dom>> {
         let element = node.as_element()?;
         let ref_id = element
@@ -470,16 +394,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         self.element_ids.get(&ref_id).copied()
     }
 
-    /// The cross-reference fingerprint for a `<use>` node: its referenced
-    /// target's `inclusive_descendants_version` and computed style, read without
-    /// building the target. `None` for a non-`<use>` node or an unresolvable
-    /// reference.
-    ///
-    /// This is the lookup-time half of the `<use>` cache key. It *assumes* the
-    /// target is free of cross-references; a non-simple target is never stored
-    /// (see [`CrossRef`]), and a target that became non-simple in the interim
-    /// bumped its version (adding/removing a child is a mutation), so the
-    /// version check still forces a rebuild.
+    /// The cross-reference fingerprint for a `<use>` node: its referenced target's `inclusive_descendants_version` and computed style, read without building ...
     fn lookup_cross_ref_dep(&self, node: ServoLayoutNode<'dom>) -> Option<CrossRefFingerprint> {
         let element = node.as_element()?;
         if element.local_name() != &local_name!("use") {
@@ -492,10 +407,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         })
     }
 
-    /// Build a single definition-content node, used by the definition parsers
-    /// to build clip-path / pattern / mask / marker children into full render
-    /// nodes (recursively handling `<g>`, `<use>`, `<text>`, nested `<defs>`)
-    /// instead of flattening them to a flat list of shapes.
+    /// Build a single definition-content node, used by the definition parsers to build clip-path / pattern / mask / marker children into full render nodes ...
     pub(crate) fn build_def_content(&self, node: ServoLayoutNode<'dom>) -> Option<Arc<SvgNode>> {
         self.build_render_node(
             node,
@@ -510,12 +422,6 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
     }
 
     /// The computed CSS `color` of an element, resolved to an [`SvgColor`].
-    ///
-    /// Used to resolve the `currentColor` keyword where the element's own
-    /// computed color is needed but `build_style` is not run — notably the
-    /// gradient `<stop>` parser, whose `stop-color="currentColor"` resolves
-    /// against the `<stop>` element's inherited `color`. Falls back to opaque
-    /// black when the element has no computed style.
     pub(crate) fn computed_color(&self, node: ServoLayoutNode<'dom>) -> SvgColor {
         let Some(element) = node.as_element() else {
             return SvgColor::black();
@@ -527,8 +433,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         crate::svg::style::absolute_to_svg_color(&computed.slow_clone_color())
     }
 
-    /// Resolve an external image URL to a raster image key + natural pixel
-    /// dimensions (used by `feImage`). See [`image::resolve_raster_image_key`].
+    /// Resolve an external image URL to a raster image key + natural pixel dimensions (used by `feImage`).
     pub(crate) fn resolve_raster_image_key(
         &self,
         node: ServoLayoutNode<'dom>,
@@ -549,8 +454,7 @@ struct DefinitionMaps {
     markers: HashMap<String, Arc<MarkerDef>>,
 }
 
-/// Collect all definition types (gradients, clip-paths, patterns, masks,
-/// filters, markers) from `<defs>` containers in the SVG subtree.
+/// Collect all definition types (gradients, clip-paths, patterns, masks, filters, markers) from `<defs>` containers in the SVG subtree.
 fn collect_definitions<'dom, 'a>(
     node: ServoLayoutNode<'dom>,
     builder: &SvgTreeBuilder<'dom, 'a>,
@@ -588,10 +492,7 @@ fn build_tag<'dom>(
         "image" => image::build_image_tag(element, node, context, computed, vw, vh).map(SvgTag::Image),
         _ => match build_shape(element, tag, computed, vw, vh) {
             Some(shape) => Some(SvgTag::Shape(shape)),
-            // §5.3 unknown elements: an SVG-namespace element that is not a
-            // known renderable element is treated as a `<g>` (children render,
-            // styles inherit). Non-SVG-namespace elements and known
-            // non-rendering SVG elements are skipped.
+            // §5.3 unknown elements: an SVG-namespace element that is not a known renderable element is treated as a `<g>` (children render, styles inherit).
             None if is_unknown_svg_element(element, tag) => {
                 Some(SvgTag::Container(Container::Group))
             },
@@ -601,9 +502,7 @@ fn build_tag<'dom>(
 }
 
 
-/// A short human-readable label for a DOM node — `<tag>` or `<tag#id>` — used in
-/// cache hit/miss log lines so a rebuild's cause is attributable to a specific
-/// element.
+/// A short human-readable label for a DOM node — `<tag>` or `<tag#id>` — used in cache hit/miss log lines so a rebuild's cause is attributable to a ...
 fn describe<'dom>(node: ServoLayoutNode<'dom>) -> String {
     let Some(element) = node.as_element() else {
         return "<node>".to_owned();
@@ -630,10 +529,7 @@ fn font_key_to_resource(key: webrender_api::FontInstanceKey) -> ResourceKey {
     }
 }
 
-/// Build a document-wide `id → DOM node` map once, so `<use href="#id">`
-/// references resolve in O(1) instead of re-walking the whole document per
-/// `<use>`. References resolve against the whole document (not just the current
-/// `<svg>` subtree), so we index from the document root.
+/// Build a document-wide `id → DOM node` map once, so `<use href="#id">` references resolve in O(1) instead of re-walking the whole document per `<use>`.
 fn build_element_id_map<'dom>(
     node: ServoLayoutNode<'dom>,
 ) -> HashMap<String, ServoLayoutNode<'dom>> {
@@ -658,12 +554,6 @@ fn collect_ids<'dom>(
 }
 
 /// Walk up to the topmost DOM ancestor (the document node).
-///
-/// # Safety
-///
-/// Called during box tree construction, which runs on the main thread. The
-/// parent walk is only `unsafe` because accessing ancestors while layout worker
-/// threads are running is forbidden.
 #[expect(unsafe_code)]
 fn document_root_node<'dom>(node: ServoLayoutNode<'dom>) -> ServoLayoutNode<'dom> {
     let mut root = node;

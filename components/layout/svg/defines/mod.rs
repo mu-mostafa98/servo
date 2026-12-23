@@ -2,14 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! SVG definition collection — extracts gradients, clip-paths, patterns,
-//! masks, filters, and markers from `<defs>` containers.
-//!
-//! Uses the **Strategy pattern**: [`DefinitionParser`] defines how each
-//! definition type is parsed, and [`DefinitionCollector`] handles the
-//! common recursion and collection logic. The per-type parsers live in the
-//! sibling modules ([`gradient`], [`clip_path`], [`pattern`], [`mask`],
-//! [`filter`], [`marker`]).
+//! SVG definition collection — extracts gradients, clip-paths, patterns, masks, filters, and markers from `<defs>` containers.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -38,9 +31,6 @@ pub(crate) use mask::MaskParser;
 pub(crate) use pattern::PatternParser;
 
 /// Extract a definition element's `id` attribute as an owned `String`.
-///
-/// Shared by every [`DefinitionParser`] implementation, which all look up the
-/// same attribute before parsing the rest of the definition.
 pub(crate) fn element_id(element: &ServoLayoutElement) -> Option<String> {
     element
         .attribute_as_str(&ns!(), &local_name!("id"))
@@ -48,9 +38,7 @@ pub(crate) fn element_id(element: &ServoLayoutElement) -> Option<String> {
 }
 
 
-/// Trait implemented by each definition type to define how it's parsed
-/// from a DOM element. The [`DefinitionCollector`] handles the common
-/// traversal and collection logic.
+/// Trait implemented by each definition type to define how it's parsed from a DOM element.
 pub(crate) trait DefinitionParser {
     /// The type of the parsed definition.
     type Definition;
@@ -63,8 +51,7 @@ pub(crate) trait DefinitionParser {
     ) -> Option<(String, Self::Definition)>;
 }
 
-/// Generic collector that walks `<defs>` containers and collects definitions
-/// using the provided [`DefinitionParser`].
+/// Generic collector that walks `<defs>` containers and collects definitions using the provided [`DefinitionParser`].
 pub(crate) struct DefinitionCollector;
 
 impl DefinitionCollector {
@@ -74,8 +61,7 @@ impl DefinitionCollector {
     ) -> HashMap<String, Arc<T::Definition>> {
         let mut result = HashMap::new();
         let mut candidates = Vec::new();
-        // SVG definitions (gradients, clip paths, patterns, masks, filters,
-        // markers) may appear anywhere in the document, not only inside `<defs>`.
+        // SVG definitions (gradients, clip paths, patterns, masks, filters, markers) may appear anywhere in the document, not only inside `<defs>`.
         for tag in T::tag_names() {
             find_elements_by_tag(node, tag, &mut candidates);
         }
@@ -88,8 +74,7 @@ impl DefinitionCollector {
     }
 }
 
-/// Element names whose children may themselves contain definitions, and so
-/// must be recursed into during definition collection.
+/// Element names whose children may themselves contain definitions, and so must be recursed into during definition collection.
 const RECURSIVE_CONTAINERS: &[&str] = &[
     "g", "defs", "svg", "a", "switch", "symbol", "marker", "clipPath", "mask", "pattern",
 ];
@@ -113,9 +98,7 @@ fn find_elements_by_tag<'dom>(
     }
 }
 
-/// Build the child elements of a definition container (clip-path, pattern,
-/// mask, marker) into full render nodes, recursively handling `<g>`, `<use>`,
-/// `<text>` and nested `<defs>` content instead of flattening to shapes.
+/// Build the child elements of a definition container (clip-path, pattern, mask, marker) into full render nodes, recursively handling `<g>`, `<use>` ...
 fn collect_def_content<'dom, 'a>(
     node: ServoLayoutNode<'dom>,
     builder: &SvgTreeBuilder<'dom, 'a>,

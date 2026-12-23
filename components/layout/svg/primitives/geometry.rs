@@ -3,16 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG shape geometry construction from DOM elements.
-//!
-//! Each function takes a DOM element, its tag name, and optional computed
-//! values, and returns an [`servo_svg::element::Shape`] or `None` if the
-//! element does not represent a valid shape.
-//!
-//! # Design
-//!
-//! Every `parse_*` function does exactly ONE job: extract attributes from
-//! the DOM element and construct the corresponding shape struct.  There is
-//! no shared mutable state and no side effects.
 
 use script::layout_dom::ServoLayoutElement;
 use servo_svg::element::{Circle, Ellipse, Line, Path, Polygon, Polyline, Rectangle, Shape};
@@ -28,15 +18,6 @@ const SVG_DEFAULT_FONT_SIZE: f32 = 16.0;
 
 
 /// Build a [`Shape`] from a DOM element using computed values when available.
-///
-/// Geometry attributes that are CSS properties (`x`, `y`, `cx`, `cy`, `r`,
-/// `rx`, `ry`) are read from the cascade via `computed.get_svg()`.
-/// Attributes without CSS properties (`width`, `height`, `x1`, `y1`, `x2`,
-/// `y2`, `points`, `d`, `pathLength`) fall back to DOM attribute parsing.
-///
-/// `vw`/`vh` are the current viewport's percentage-resolution reference
-/// dimensions (the `viewBox` extent when present, otherwise the viewport
-/// `width`/`height` attributes).
 pub(crate) fn build_shape(
     element: &ServoLayoutElement,
     tag_name: &str,
@@ -162,9 +143,7 @@ fn parse_ellipse(
     vw: f32,
     vh: f32,
 ) -> Option<Shape> {
-    // SVG 2: `rx`/`ry` accept `auto`. Both `auto` disables rendering, a single
-    // `auto` derives from the other. `None` carries the `auto`/negative case to
-    // the renderer, which performs the derivation.
+    // SVG 2: `rx`/`ry` accept `auto`.
     let rx = match computed {
         Some(cv) => match cv.get_svg().slow_clone_rx() {
             GenericLengthPercentageOrAuto::LengthPercentage(nn_lp) => resolve_radius(&nn_lp.0, vw),
@@ -229,10 +208,7 @@ fn parse_path(
     get: &dyn Fn(&str) -> Option<String>,
     computed: Option<&style::properties::ComputedValues>,
 ) -> Option<Shape> {
-    // `d` is a CSS property (`DProperty`); when Stylo resolved this element,
-    // read the computed value (which the CSS animation machinery mutates) so
-    // `@keyframes`/WAAPI/transition on `d` take effect. Only unstyled nodes
-    // fall back to the raw attribute.
+    // `d` is a CSS property (`DProperty`); when Stylo resolved this element, read the computed value (which the CSS animation machinery mutates) so ...
     let d = match computed {
         Some(cv) => match cv.get_svg().slow_clone_d() {
             style::values::specified::DProperty::Path(data) => path_data_to_string(&data)?,
@@ -251,15 +227,7 @@ fn parse_path(
     })
 }
 
-/// Serialize a stylo [`style::values::specified::SVGPathData`] back to its raw
-/// SVG path string (no `path("…")` wrapper, no quotes) so `kurbo` can re-parse it.
-///
-/// We round-trip through kurbo rather than mapping `SVGPathData::commands()`
-/// straight into the model: the model's [`PathData`] holds only `M`/`L`/`Q`/`C`/`Z`,
-/// while stylo's commands also carry elliptical arcs and `S`/`T` smooth curves.
-/// kurbo's SVG parser does that flattening for us (arc → cubic, smooth-curve
-/// control reflection, `H`/`V` → `L`). `SVGPathData::normalize()` would still
-/// leave non-degenerate arcs as arcs, so it is not a drop-in replacement.
+/// Serialize a stylo [`style::values::specified::SVGPathData`] back to its raw SVG path string (no `path("…")` wrapper, no quotes) so `kurbo` can ...
 pub(crate) fn path_data_to_string(data: &style::values::specified::SVGPathData) -> Option<String> {
     let mut out = String::new();
     {
@@ -270,11 +238,6 @@ pub(crate) fn path_data_to_string(data: &style::values::specified::SVGPathData) 
 }
 
 /// Convert a parsed [`kurbo::BezPath`] into the model's pure [`PathData`].
-///
-/// The engine's model stores paths without any `kurbo` dependency, so this is
-/// the DOM → model boundary: `kurbo::BezPath::from_svg` parses the `d`
-/// attribute, and here we copy the flattened command list (coordinates as f32)
-/// into the model representation.
 pub(crate) fn bez_to_path_data(bez: &kurbo::BezPath) -> PathData {
     let commands = bez
         .elements()
@@ -298,40 +261,26 @@ pub(crate) fn bez_to_path_data(bez: &kurbo::BezPath) -> PathData {
 }
 
 
-/// Convert a [`LengthPercentage`] to a pixel value, resolving percentages
-/// against `reference`.
+/// Convert a [`LengthPercentage`] to a pixel value, resolving percentages against `reference`.
 pub(crate) fn resolve_length_percentage(lp: &LengthPercentage, reference: f32) -> f32 {
     lp.resolve(CssLength::new(reference)).px()
 }
 
-/// Resolve a radius [`LengthPercentage`] against `reference`, mapping a
-/// negative result to `None` (SVG 2 treats a negative radius as `auto`).
+/// Resolve a radius [`LengthPercentage`] against `reference`, mapping a negative result to `None` (SVG 2 treats a negative radius as `auto`).
 fn resolve_radius(lp: &LengthPercentage, reference: f32) -> Option<f32> {
     let v = resolve_length_percentage(lp, reference);
     (v >= 0.0).then_some(v)
 }
 
-/// Clamp a parsed geometry length to a finite magnitude so an overflowing value
-/// (e.g. `width="1e999"` → `f32::INFINITY`) still renders — filling the viewport
-/// and clipping — instead of producing infinite bounds the rasterizer drops.
+/// Clamp a parsed geometry length to a finite magnitude so an overflowing value (e.g.
 fn clamp_geometry_length(v: f32) -> f32 {
     v.clamp(-MAX_GEOMETRY_LENGTH, MAX_GEOMETRY_LENGTH)
 }
 
-/// Recover a geometry length whose literal overflowed `f64` (e.g. `width="1e999"`).
-///
-/// `svgtypes` rejects such a number as invalid because it is non-finite, but
-/// Chrome treats it as a huge finite length and clamps it to the viewport. A
-/// value that overflows `f32` but not `f64` (`1e308`) already reaches here as
-/// `f32::INFINITY` through the normal parse path; this helper only catches the
-/// `f64`-overflow case. Returns `None` for anything that is not a plain
-/// overflowing number (so garbage keeps its invalid default).
+/// Recover a geometry length whose literal overflowed `f64` (e.g.
 fn overflow_geometry_length(raw: &str) -> Option<f32> {
     let s = raw.trim();
-    // Only a plain numeric string can "overflow" `f64`. Reject the special float
-    // keywords that `f64::from_str` also accepts — `inf`/`infinity`/`nan` — so a
-    // literal `width="infinity"` keeps its invalid default (Chrome renders it as
-    // nothing) instead of turning into a huge finite length.
+    // Only a plain numeric string can "overflow" `f64`.
     let numeric = !s.is_empty()
         && s.chars()
             .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
@@ -342,9 +291,7 @@ fn overflow_geometry_length(raw: &str) -> Option<f32> {
     n.is_infinite().then(|| clamp_geometry_length(n as f32))
 }
 
-/// Parse a DOM length attribute with no percentage resolution (used for
-/// `width`/`height`/`r`, whose percentage references differ or are out of
-/// scope for this layer).
+/// Parse a DOM length attribute with no percentage resolution (used for `width`/`height`/`r`, whose percentage references differ or are out of scope for ...
 fn dom_length(name: &str, get: &dyn Fn(&str) -> Option<String>, fs: f32) -> f32 {
     use crate::svg::primitives::attrs::parse_length;
     match parse_length(name, get, fs) {
@@ -372,8 +319,7 @@ fn dom_length_resolved(
     }
 }
 
-/// Parse a DOM radius attribute (`rx`/`ry`), resolving percentages against
-/// `reference` and mapping a negative value to `None` (SVG 2: `auto`).
+/// Parse a DOM radius attribute (`rx`/`ry`), resolving percentages against `reference` and mapping a negative value to `None` (SVG 2: `auto`).
 fn parse_radius(
     name: &str,
     get: &dyn Fn(&str) -> Option<String>,

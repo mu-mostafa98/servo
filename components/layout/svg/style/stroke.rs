@@ -2,8 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! `stroke` / `stroke-*` — the `ComputedValues` → [`StrokeParams`] bridge and
-//! the matching presentation-attribute application.
+//! `stroke` / `stroke-*` — the `ComputedValues` → [`StrokeParams`] bridge and the matching presentation-attribute application.
 
 use script::layout_dom::ServoLayoutElement;
 use servo_svg::style::paint_servers::PaintServer;
@@ -87,8 +86,7 @@ impl FromComputedValues for StrokeParams {
                 dash_offset,
             }),
             ResolvedPaint::PaintServer(id) => Some(StrokeParams {
-                // An invalid/missing reference falls back to black at resolve
-                // time (see `resolve_paint_server`).
+                // An invalid/missing reference falls back to black at resolve time (see `resolve_paint_server`).
                 paint_server: Some(PaintServer::Ref {
                     id: Id::new(id),
                     fallback: None,
@@ -143,9 +141,7 @@ pub(crate) fn apply_stroke_presentation_attrs(
 
     stroke.paint_server = parse_paint_server(&stroke_value, current_color);
     if let Some(v) = read_attr("stroke-width") {
-        // A negative `stroke-width` is an error: the declaration is ignored and
-        // the initial value (1) applies. Zero is valid and means "do not
-        // render the stroke".
+        // A negative `stroke-width` is an error: the declaration is ignored and the initial value (1) applies.
         let width = match parse_length_token(&v, SVG_DEFAULT_FONT_SIZE) {
             Some(w) if w >= 0.0 => w.min(MAX_STROKE_WIDTH),
             _ => 1.0,
@@ -207,15 +203,6 @@ pub(crate) fn apply_stroke_presentation_attrs(
 }
 
 /// Reject a negative `stroke-width` that reached the computed style.
-///
-/// Stylo's `<length-percentage>` parser clamps negative values to zero when it
-/// synthesizes SVG presentation attributes (out-of-range values are normally
-/// clamped for SVG), so a `stroke-width="-10"` becomes a computed `0`. Per the
-/// SVG spec a negative stroke width is an *error*, not a value to clamp: the
-/// declaration must be ignored and the initial value (1) used instead. The
-/// clamped computed value can no longer tell the two apart, so re-read the
-/// effective specified value (inline `style` beats the presentation attribute)
-/// and restore the initial width when it was negative.
 pub(crate) fn correct_invalid_stroke_width(element: &ServoLayoutElement, style: &mut NodeStyle) {
     let style_attr = get_attr(element, "style");
     let specified = style_attr
@@ -235,14 +222,7 @@ pub(crate) fn correct_invalid_stroke_width(element: &ServoLayoutElement, style: 
     }
 }
 
-/// Re-read the raw `stroke-dashoffset` and reduce it modulo the dash pattern
-/// length using f64 precision, then store the (small) reduced phase.
-///
-/// A huge offset such as `stroke-dashoffset="999999999"` is rounded to `1e9`
-/// when it reaches us as f32 (Stylo/CSS length parsing), and `1e9 % pattern`
-/// collapses to a multiple of the pattern — so the dashes start at the wrong
-/// phase. Reducing the raw value in f64 first preserves the exact phase and
-/// matches Chrome.
+/// Re-read the raw `stroke-dashoffset` and reduce it modulo the dash pattern length using f64 precision, then store the (small) reduced phase.
 pub(crate) fn correct_dash_offset_phase(element: &ServoLayoutElement, style: &mut NodeStyle) {
     let Some(stroke) = style.stroke.as_mut() else {
         return;
@@ -254,8 +234,7 @@ pub(crate) fn correct_dash_offset_phase(element: &ServoLayoutElement, style: &mu
     if pattern_len <= 1e-6 {
         return;
     }
-    // Only the unitless numeric form is reduced precisely; a unit-bearing value
-    // is rare for `stroke-dashoffset` and keeps the existing f32 path.
+    // Only the unitless numeric form is reduced precisely; a unit-bearing value is rare for `stroke-dashoffset` and keeps the existing f32 path.
     let Some(value) = get_attr(element, "stroke-dashoffset") else {
         return;
     };

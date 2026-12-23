@@ -3,10 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG effects pipeline — clip paths, masks, and filters.
-//!
-//! **Single responsibility:** resolve SVG effect references (clip-path,
-//! mask, filter) into WebRender display list primitives.  No tree
-//! traversal logic — just effect resolution.
 
 pub(crate) mod clip;
 pub(crate) mod filter;

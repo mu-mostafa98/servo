@@ -3,12 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Software gradient rendering — fills shapes with interpolated color bands.
-//!
-//! Uses the **Strategy** pattern: a shared loop structure ([`render_gradient`])
-//! delegates the per-pixel `t` computation to a [`GradientStrategy`] impl.
-//! This eliminates the duplicated while-while loops between linear and radial
-//! gradients.  Adding a new gradient type (e.g. conic, mesh) requires only a
-//! new strategy — no structural code changes.
 
 use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSize};
 use webrender_api::{ColorF, CommonItemProperties, SpaceAndClipInfo};
@@ -51,9 +45,6 @@ fn linear_to_srgb(c: f32) -> f32 {
 }
 
 /// Linearly interpolate between two colors in linear RGB space.
-///
-/// Per the SVG 2 spec, `color-interpolation: linearRGB` uses linear light
-/// color interpolation, which produces perceptually smoother gradients.
 pub(crate) fn lerp_color_linear(a: &ColorF, b: &ColorF, t: f32) -> ColorF {
     let ar = srgb_to_linear(a.r);
     let ag = srgb_to_linear(a.g);
@@ -69,19 +60,10 @@ pub(crate) fn lerp_color_linear(a: &ColorF, b: &ColorF, t: f32) -> ColorF {
     )
 }
 
-/// Number of sRGB samples generated for each stop interval when approximating
-/// linear-light interpolation with a backend that can only interpolate in sRGB.
-/// 128 keeps the approximation well within one 8-bit step everywhere.
+/// Number of sRGB samples generated for each stop interval when approximating linear-light interpolation with a backend that can only interpolate in sRGB.
 const LINEAR_RGB_SUBDIVISIONS: usize = 128;
 
-/// Expand a gradient's stops so that interpolating them in sRGB reproduces
-/// linear-light (`linearRGB`) interpolation.
-///
-/// WebRender — and vello_cpu's color-ramp encoding — only interpolate gradient
-/// stops in sRGB. For [`ColorInterpolation::LinearRGB`] we therefore sample the
-/// true linear-light ramp at a fixed resolution here; interpolating those
-/// samples in sRGB then stays within a fraction of an 8-bit step of the exact
-/// result. For sRGB interpolation the stops are returned unchanged.
+/// Expand a gradient's stops so that interpolating them in sRGB reproduces linear-light (`linearRGB`) interpolation.
 pub(crate) fn stops_for_srgb_interpolation(
     stops: &[GradientStop],
     color_interpolation: ColorInterpolation,
@@ -116,9 +98,6 @@ pub(crate) fn stops_for_srgb_interpolation(
 }
 
 /// Evaluate the color at position `t` (0.0–1.0) along the gradient stop list.
-///
-/// Uses sRGB interpolation by default, or linear RGB when `color_interpolation`
-/// is [`ColorInterpolation::LinearRGB`].
 pub(crate) fn color_at_t(stops: &[GradientStop], t: f32) -> ColorF {
     color_at_t_with_space(stops, t, ColorInterpolation::Srgb)
 }
@@ -187,8 +166,7 @@ pub(crate) fn color_at_t_with_spread(
     to_colorf(&stops[stops.len() - 1].color)
 }
 
-/// Project `(x, y)` onto a gradient line from `(gx1, gy1)` to `(gx2, gy2)`
-/// and return the parametric position `t` in 0..1. Returns 0.0 for zero-length lines.
+/// Project `(x, y)` onto a gradient line from `(gx1, gy1)` to `(gx2, gy2)` and return the parametric position `t` in 0..1.
 pub(crate) fn gradient_projection(x: f32, y: f32, gx1: f32, gy1: f32, gx2: f32, gy2: f32) -> f32 {
     let dx = gx2 - gx1;
     let dy = gy2 - gy1;
@@ -201,25 +179,18 @@ pub(crate) fn gradient_projection(x: f32, y: f32, gx1: f32, gy1: f32, gx2: f32, 
 }
 
 /// The SVG "normalized diagonal" of a reference box: `sqrt((w² + h²) / 2)`.
-///
-/// Radial-gradient percentages on `r` (and `fr`) resolve against this value,
-/// *not* the width, height, or their max (§13.2.2). For a square box it equals
-/// the side length; for a non-square box it is the geometric mean of the axes,
-/// so `r="50%"` yields a circle rather than an ellipse.
 pub(crate) fn normalized_diagonal(w: f32, h: f32) -> f32 {
     ((w * w + h * h) / 2.0).sqrt()
 }
 
 
-/// Strategy for computing the parametric position `t` at a pixel `(x, y)`
-/// during gradient rendering.
+/// Strategy for computing the parametric position `t` at a pixel `(x, y)` during gradient rendering.
 trait GradientStrategy {
     /// The gradient stops for color interpolation.
     fn stops(&self) -> &[GradientStop];
     /// Cell size for this gradient type, influenced by shape-rendering hints.
     fn cell_size(&self, ctx: &RenderContext) -> f32;
-    /// Compute the parametric position `t` in 0..1 at pixel `(x, y)` within
-    /// the bounding box `(bw, bh)`.
+    /// Compute the parametric position `t` in 0..1 at pixel `(x, y)` within the bounding box `(bw, bh)`.
     fn compute_t(&self, x: f32, y: f32, bw: f32, bh: f32) -> f32;
 }
 
@@ -275,18 +246,10 @@ struct LinearStrategy<'a> {
     gy1: f32,
     gx2: f32,
     gy2: f32,
-    /// Offset to add to (x, y) pixel positions before computing gradient
-    /// projection. This converts render_gradient's area-relative coordinates
-    /// into absolute layout coordinates.
+    /// Offset to add to (x, y) pixel positions before computing gradient projection.
     offset_x: f32,
     offset_y: f32,
-    /// Normalization applied to the absolute point before projection: the
-    /// point is mapped to `((px - norm_origin_x) * inv_scale_x,
-    /// (py - norm_origin_y) * inv_scale_y)`. For `objectBoundingBox` this maps
-    /// the point into the reference box's normalized unit-square space (the
-    /// space the gradient fractions live in, matching Chrome); for
-    /// `userSpaceOnUse` it is the identity (origin 0, scale 1), so the point
-    /// is projected directly in absolute space.
+    /// Normalization applied to the absolute point before projection: the point is mapped to `((px - norm_origin_x) * inv_scale_x, (py - norm_origin_y) * ...
     norm_origin_x: f32,
     norm_origin_y: f32,
     inv_scale_x: f32,
@@ -318,11 +281,9 @@ struct RadialStrategy<'a> {
     /// Outer ellipse radii (absolute) of the end ellipse.
     rx: f32,
     ry: f32,
-    /// Focal radius (`fr`): points within this distance of the focal point
-    /// render the first stop color as a solid disk (§13.2.2).
+    /// Focal radius (`fr`): points within this distance of the focal point render the first stop color as a solid disk (§13.2.2).
     fr: f32,
-    /// Offset to add to (x, y) pixel positions before computing distance
-    /// from the focal point.  Converts relative coords to absolute.
+    /// Offset to add to (x, y) pixel positions before computing distance from the focal point.
     offset_x: f32,
     offset_y: f32,
 }
@@ -340,12 +301,9 @@ impl GradientStrategy for RadialStrategy<'_> {
     fn compute_t(&self, x: f32, y: f32, _bw: f32, _bh: f32) -> f32 {
         let dx = (x + self.offset_x) - self.fx;
         let dy = (y + self.offset_y) - self.fy;
-        // Normalized elliptical distance: `1.0` on the outer ellipse, so the
-        // non-uniform bounding-box scale of the conceptually-circular rings is
-        // respected (§13.2.2).
+        // Normalized elliptical distance: `1.0` on the outer ellipse, so the non-uniform bounding-box scale of the conceptually-circular rings is respected ...
         let d = ((dx / self.rx).powi(2) + (dy / self.ry).powi(2)).sqrt();
-        // `fr` is a scalar radius; normalize it against the smaller axis (exact
-        // for a circle, a close approximation for a non-square ellipse).
+        // `fr` is a scalar radius; normalize it against the smaller axis (exact for a circle, a close approximation for a non-square ellipse).
         let fr_norm = self.fr / self.rx.min(self.ry);
         if d <= fr_norm {
             0.0
@@ -358,7 +316,6 @@ impl GradientStrategy for RadialStrategy<'_> {
 }
 
 /// Build the affine matrix for a gradient's `gradientTransform` op list.
-/// SVG positive angle = CW rotation (y-down coords).
 fn gradient_transform_matrix(ops: &[TransformOp]) -> euclid::Transform2D<f32, (), ()> {
     use euclid::Transform2D;
     let mut m = Transform2D::<f32, (), ()>::identity();
@@ -395,8 +352,7 @@ fn gradient_transform_matrix(ops: &[TransformOp]) -> euclid::Transform2D<f32, ()
     m
 }
 
-/// Apply gradientTransform ops to a gradient point in the gradient's
-/// own coordinate space.
+/// Apply gradientTransform ops to a gradient point in the gradient's own coordinate space.
 fn apply_grad_transform(gx: &mut f32, gy: &mut f32, ops: &[TransformOp]) {
     let p = gradient_transform_matrix(ops).transform_point(euclid::Point2D::new(*gx, *gy));
     *gx = p.x;
@@ -412,13 +368,7 @@ pub(crate) fn fill_rect_with_gradient(
     fill_area_with_gradient(def, bounds, bounds, ctx, opacity);
 }
 
-/// Fill `area` with a gradient, resolving the gradient's own geometry against
-/// `geometry_bounds`.
-///
-/// The two differ when the painted area is not the shape's own bounding box —
-/// a centered stroke paints a band that reaches half the stroke width beyond
-/// the shape's outline, while the gradient's `objectBoundingBox` units still
-/// resolve against the shape's bounding box.
+/// Fill `area` with a gradient, resolving the gradient's own geometry against `geometry_bounds`.
 pub(crate) fn fill_area_with_gradient(
     def: &GradientDef,
     area: LayoutRect,
@@ -428,11 +378,7 @@ pub(crate) fn fill_area_with_gradient(
 ) {
     match def {
         GradientDef::Linear(lg) => {
-            // SVG 1.1 §13.2.2 / SVG 2: if the gradient vector is degenerate
-            // (`x1 == x2` and `y1 == y2`), the area is painted as a single
-            // color using the last stop's color and opacity — not the first
-            // stop's, which is what projecting onto a zero-length line would
-            // otherwise yield.
+            // SVG 1.1 §13.2.2 / SVG 2: if the gradient vector is degenerate (`x1 == x2` and `y1 == y2`), the area is painted as a single color using the last ...
             let (start, end) = resolve_linear_geometry(lg, geometry_bounds, ctx);
             if (start.x - end.x).abs() < ZERO_LENGTH_EPSILON &&
                 (start.y - end.y).abs() < ZERO_LENGTH_EPSILON
@@ -458,9 +404,7 @@ pub(crate) fn fill_area_with_gradient(
     }
 }
 
-/// The effective `color-interpolation` for a gradient: the value authored on the
-/// gradient element wins; `auto` (the default) defers to the referencing shape's
-/// `color-interpolation` property, read from `ctx.style`.
+/// The effective `color-interpolation` for a gradient: the value authored on the gradient element wins; `auto` (the default) defers to the referencing ...
 pub(crate) fn resolve_color_interpolation(
     gradient_ci: ColorInterpolation,
     ctx: &RenderContext,
@@ -472,8 +416,7 @@ pub(crate) fn resolve_color_interpolation(
 }
 
 
-/// Map an SVG spread method to a WebRender `ExtendMode`, or `None` for
-/// `reflect` (which WebRender cannot express natively).
+/// Map an SVG spread method to a WebRender `ExtendMode`, or `None` for `reflect` (which WebRender cannot express natively).
 fn spread_to_extend(spread: SpreadMethod) -> Option<webrender_api::ExtendMode> {
     match spread {
         SpreadMethod::Pad => Some(webrender_api::ExtendMode::Clamp),
@@ -482,15 +425,7 @@ fn spread_to_extend(spread: SpreadMethod) -> Option<webrender_api::ExtendMode> {
     }
 }
 
-/// Pad a stop list out to the full `[0, 1]` gradient vector with the clamped
-/// end colors.
-///
-/// WebRender's `GradientBuilder` normalizes stops so they span `[0, 1]` and then
-/// shortens the gradient line to the original stop range. That is harmless for
-/// `pad` (which clamps anyway), but it also shrinks the *repeat period*: SVG
-/// repeats over the whole gradient vector, not just the span covered by the
-/// stops. Padding the list out to offsets 0 and 1 keeps the gradient line at
-/// full length, so WebRender's repeat tile matches the vector.
+/// Pad a stop list out to the full `[0, 1]` gradient vector with the clamped end colors.
 fn pad_stops_to_unit_range(mut stops: Vec<(f32, ColorF)>) -> Vec<(f32, ColorF)> {
     let Some(&(first_offset, first_color)) = stops.first() else {
         return stops;
@@ -507,15 +442,7 @@ fn pad_stops_to_unit_range(mut stops: Vec<(f32, ColorF)>) -> Vec<(f32, ColorF)> 
     stops
 }
 
-/// Convert SVG gradient stops to WebRender stops, folding `opacity` into each
-/// stop's alpha (native gradient items have no item-level opacity).
-///
-/// WebRender always interpolates in sRGB, so `linearRGB` gradients are converted
-/// to an equivalent dense sRGB stop list (see [`stops_for_srgb_interpolation`]).
-///
-/// For `repeat`, the stops are padded to the full `[0, 1]` vector so WebRender
-/// does not shrink the repeat period to the stop range (see
-/// [`pad_stops_to_unit_range`]).
+/// Convert SVG gradient stops to WebRender stops, folding `opacity` into each stop's alpha (native gradient items have no item-level opacity).
 fn stops_to_webrender(
     stops: &[GradientStop],
     color_interpolation: ColorInterpolation,
@@ -535,9 +462,7 @@ fn stops_to_webrender(
         .collect()
 }
 
-/// Whether two [`crate::model::document::GradientLength`]s denote the same
-/// position in gradient space. `Number` and `Percentage` are distinct units, so
-/// a mixed pair conservatively reports inequality (fallback).
+/// Whether two [`crate::model::document::GradientLength`]s denote the same position in gradient space.
 fn gradient_lengths_equal(
     a: crate::model::document::GradientLength,
     b: crate::model::document::GradientLength,
@@ -550,14 +475,7 @@ fn gradient_lengths_equal(
     }
 }
 
-/// Resolve a linear gradient's `objectBoundingBox` endpoints in the normalized
-/// unit-square space: the raw `x1/y1/x2/y2` fractions with `gradientTransform`
-/// applied (in fraction space, before the bounding box is scaled onto them).
-///
-/// Chrome projects object-bounding-box linear gradients in this normalized
-/// space rather than the actual (non-uniformly scaled) bounding box — a
-/// non-uniform scale does not preserve perpendicular projection, so projecting
-/// in the raw scaled box skews diagonal gradients.
+/// Resolve a linear gradient's `objectBoundingBox` endpoints in the normalized unit-square space: the raw `x1/y1/x2/y2` fractions with ...
 pub(crate) fn object_bbox_linear_fractions(
     lg: &crate::model::document::LinearGradient,
 ) -> (f32, f32, f32, f32) {
@@ -570,14 +488,7 @@ pub(crate) fn object_bbox_linear_fractions(
     (x1, y1, x2, y2)
 }
 
-/// Compute absolute-space endpoints whose standard perpendicular projection
-/// reproduces the *normalized* object-bounding-box projection (Chrome's
-/// behavior). Used by backends (vello/peniko) that take absolute endpoints and
-/// perform the projection themselves.
-///
-/// `x1..y2` are the fraction-space endpoints (see
-/// [`object_bbox_linear_fractions`]); `(bx, by, bw, bh)` is the reference box
-/// (the object bounding box, in the backend's coordinate space).
+/// Compute absolute-space endpoints whose standard perpendicular projection reproduces the *normalized* object-bounding-box projection (Chrome's ...
 pub(crate) fn object_bbox_linear_endpoints(
     x1: f32,
     y1: f32,
@@ -591,14 +502,11 @@ pub(crate) fn object_bbox_linear_endpoints(
     let dx = x2 - x1;
     let dy = y2 - y1;
     let len_sq = dx * dx + dy * dy;
-    // Degenerate vector: fall back to the plain scaled endpoints; the caller
-    // handles the degenerate gradient.
+    // Degenerate vector: fall back to the plain scaled endpoints; the caller handles the degenerate gradient.
     if len_sq <= ZERO_LENGTH_EPSILON {
         return (bx + x1 * bw, by + y1 * bh, bx + x2 * bw, by + y2 * bh);
     }
-    // The normalized-space projection is an affine function of the absolute
-    // point: t(P) = A·P + C. Rewrite it as a standard projection
-    // t(P) = (P - S)·D / |D|² with D = A/|A|² and S = -C·D.
+    // The normalized-space projection is an affine function of the absolute point: t(P) = A·P + C.
     let ax = dx / (bw * len_sq);
     let ay = dy / (bh * len_sq);
     let c = -(bx * ax + by * ay) - (x1 * dx + y1 * dy) / len_sq;
@@ -610,8 +518,7 @@ pub(crate) fn object_bbox_linear_endpoints(
     (sx, sy, sx + ddx, sy + ddy)
 }
 
-/// Resolve a linear gradient's endpoints to absolute layout coordinates,
-/// applying `gradientTransform` in gradient coordinate space.
+/// Resolve a linear gradient's endpoints to absolute layout coordinates, applying `gradientTransform` in gradient coordinate space.
 fn resolve_linear_geometry(
     lg: &crate::model::document::LinearGradient,
     bounds: LayoutRect,
@@ -650,9 +557,7 @@ fn resolve_linear_geometry(
     (LayoutPoint::new(gx1, gy1), LayoutPoint::new(gx2, gy2))
 }
 
-/// Resolve a radial gradient's center and (possibly elliptical) radius in
-/// absolute layout coordinates, applying `gradientTransform`. Returns `None`
-/// for a non-positive radius.
+/// Resolve a radial gradient's center and (possibly elliptical) radius in absolute layout coordinates, applying `gradientTransform`.
 fn resolve_radial_center_radius(
     rg: &crate::model::document::RadialGradient,
     bounds: LayoutRect,
@@ -663,13 +568,9 @@ fn resolve_radial_center_radius(
     let bx = bounds.min.x;
     let by = bounds.min.y;
 
-    // Center and radius in the gradient's own coordinate space, after applying
-    // gradientTransform (which may further turn the ellipse into another ellipse).
+    // Center and radius in the gradient's own coordinate space, after applying gradientTransform (which may further turn the ellipse into another ellipse).
     let m = gradient_transform_matrix(&rg.transform);
-    // `r` is a fraction of the object bounding box in "object bounding box
-    // space" (a unit square). The non-uniform scaling of that space to the
-    // actual bounding box turns the conceptually-circular rings into ellipses
-    // (§13.2.2): horizontal radii scale by `bw`, vertical radii by `bh`.
+    // `r` is a fraction of the object bounding box in "object bounding box space" (a unit square).
     let nd = normalized_diagonal(bw, bh);
     let (cx, cy, r) = match rg.units {
         GradientUnits::ObjectBoundingBox => (
@@ -708,8 +609,7 @@ fn resolve_radial_center_radius(
     ))
 }
 
-/// Resolve a radial gradient's focal point (`fx`, `fy`) to absolute layout
-/// coordinates, applying `gradientTransform` like [`resolve_radial_center_radius`].
+/// Resolve a radial gradient's focal point (`fx`, `fy`) to absolute layout coordinates, applying `gradientTransform` like ...
 fn resolve_radial_focal(
     rg: &crate::model::document::RadialGradient,
     bounds: LayoutRect,
@@ -735,13 +635,6 @@ fn resolve_radial_focal(
 }
 
 /// Whether every stop shares the same alpha.
-///
-/// WebRender's native gradients interpolate stop colors in premultiplied alpha
-/// space, whereas SVG (and Chrome/Skia) interpolate them unpremultiplied — the
-/// vello raster path encodes this via `InterpolationAlphaSpace::Unpremultiplied`
-/// (see `path.rs`). When alpha varies between stops the two spaces produce
-/// different colors, so such gradients must be rasterized by vello instead of
-/// pushed as native WebRender gradients.
 fn stops_have_uniform_alpha(stops: &[GradientStop]) -> bool {
     let Some(first) = stops.first() else {
         return true;
@@ -749,11 +642,7 @@ fn stops_have_uniform_alpha(stops: &[GradientStop]) -> bool {
     stops.iter().all(|stop| stop.color.alpha == first.color.alpha)
 }
 
-/// Resolve a gradient definition to a native WebRender gradient, or `None` when
-/// it cannot be expressed natively (reflect spread, an offset-focal radial, a
-/// diagonal linear gradient, or stops whose alpha varies).
-/// `linearRGB` interpolation is supported by converting the stops to an
-/// equivalent sRGB stop list (see [`stops_for_srgb_interpolation`]).
+/// Resolve a gradient definition to a native WebRender gradient, or `None` when it cannot be expressed natively (reflect spread, an offset-focal radial ...
 pub(crate) fn resolve_gradient(
     def: &GradientDef,
     bounds: LayoutRect,
@@ -770,12 +659,7 @@ pub(crate) fn resolve_gradient(
             let stops =
                 stops_to_webrender(&lg.stops, color_interpolation, opacity, lg.spread_method);
             let (start, end) = resolve_linear_geometry(lg, bounds, ctx);
-            // A non-axis-aligned gradient must be rasterized by vello: the native
-            // WebRender path projects in the raw scaled bounding box, which skews
-            // diagonals (non-uniform bbox scaling does not preserve perpendicular
-            // projection). Returning `None` here routes the shape to the vello
-            // raster fallback, which projects in the normalized
-            // object-bounding-box space (see [`object_bbox_linear_fractions`]).
+            // A non-axis-aligned gradient must be rasterized by vello: the native WebRender path projects in the raw scaled bounding box, which skews diagonals ...
             let horizontal = (start.y - end.y).abs() < ZERO_LENGTH_EPSILON;
             let vertical = (start.x - end.x).abs() < ZERO_LENGTH_EPSILON;
             if !horizontal && !vertical {
@@ -789,8 +673,7 @@ pub(crate) fn resolve_gradient(
             })
         },
         GradientDef::Radial(rg) => {
-            // WebRender radial gradients are concentric only (no focal offset),
-            // and have no focal radius (`fr`), so fall back when either is set.
+            // WebRender radial gradients are concentric only (no focal offset), and have no focal radius (`fr`), so fall back when either is set.
             if !gradient_lengths_equal(rg.fx, rg.cx) ||
                 !gradient_lengths_equal(rg.fy, rg.cy) ||
                 !rg.fr.is_zero() ||
@@ -812,8 +695,7 @@ pub(crate) fn resolve_gradient(
     }
 }
 
-/// Push a native linear gradient, returning `false` when it can't be expressed
-/// natively (caller falls back to the software renderer).
+/// Push a native linear gradient, returning `false` when it can't be expressed natively (caller falls back to the software renderer).
 fn push_linear_native(
     lg: &crate::model::document::LinearGradient,
     area: LayoutRect,
@@ -824,9 +706,7 @@ fn push_linear_native(
     let Some(extend_mode) = spread_to_extend(lg.spread_method) else {
         return false;
     };
-    // Native gradients interpolate premultiplied; SVG needs unpremultiplied
-    // stop alpha (see `stops_have_uniform_alpha`). Let the software renderer,
-    // which interpolates straight alpha, handle varying-alpha stops.
+    // Native gradients interpolate premultiplied; SVG needs unpremultiplied stop alpha (see `stops_have_uniform_alpha`).
     if !stops_have_uniform_alpha(&lg.stops) {
         return false;
     }
@@ -837,22 +717,13 @@ fn push_linear_native(
         lg.spread_method,
     );
     let (start, end) = resolve_linear_geometry(lg, geometry_bounds, ctx);
-    // Route non-axis-aligned (diagonal) linear gradients through the software
-    // renderer, which projects in the *normalized* object-bounding-box space
-    // (see [`object_bbox_linear_fractions`]) — the reference-correct behavior.
-    // The native WebRender path projects in the raw scaled bounding box, which
-    // skews diagonals (non-uniform bbox scaling does not preserve perpendicular
-    // projection). The check runs on the resolved geometry, so it also catches
-    // a `gradientTransform` that turns an axis-aligned gradient diagonal.
+    // Route non-axis-aligned (diagonal) linear gradients through the software renderer, which projects in the *normalized* object-bounding-box space (see ...
     let horizontal = (start.y - end.y).abs() < ZERO_LENGTH_EPSILON;
     let vertical = (start.x - end.x).abs() < ZERO_LENGTH_EPSILON;
     if !horizontal && !vertical {
         return false;
     }
-    // WebRender stores gradient geometry relative to the primitive origin (it
-    // adds `bounds.min` back in the shader), while `resolve_*_geometry` returns
-    // absolute layout coordinates. Subtract the primitive origin to avoid the
-    // double offset.
+    // WebRender stores gradient geometry relative to the primitive origin (it adds `bounds.min` back in the shader), while `resolve_*_geometry` returns ...
     let origin = area.min.to_vector();
     let start = start - origin;
     let end = end - origin;
@@ -874,8 +745,7 @@ fn push_linear_native(
     true
 }
 
-/// Push a native radial gradient, returning `false` when it can't be expressed
-/// natively (caller falls back to the software renderer).
+/// Push a native radial gradient, returning `false` when it can't be expressed natively (caller falls back to the software renderer).
 fn push_radial_native(
     rg: &crate::model::document::RadialGradient,
     area: LayoutRect,
@@ -902,8 +772,7 @@ fn push_radial_native(
     let Some((center, radius)) = resolve_radial_center_radius(rg, geometry_bounds, ctx) else {
         return false;
     };
-    // See `push_linear_native`: WebRender adds `bounds.min` back in the shader,
-    // so store the center relative to the primitive origin.
+    // See `push_linear_native`: WebRender adds `bounds.min` back in the shader, so store the center relative to the primitive origin.
     let center = center - area.min.to_vector();
     let gradient = ctx
         .wr
@@ -926,7 +795,6 @@ fn push_radial_native(
 }
 
 /// Render a linear gradient.
-/// gradientTransform is applied in gradient coordinate space (normed bbox or user space).
 fn render_linear(
     lg: &crate::model::document::LinearGradient,
     area: LayoutRect,
@@ -934,8 +802,7 @@ fn render_linear(
     ctx: &mut RenderContext,
     opacity: f32,
 ) {
-    // For `objectBoundingBox`, project in the normalized unit-square space of
-    // the reference box (Chrome's behavior); see [`object_bbox_linear_fractions`].
+    // For `objectBoundingBox`, project in the normalized unit-square space of the reference box (Chrome's behavior); see [`object_bbox_linear_fractions`].
     let (gx1, gy1, gx2, gy2, norm_origin_x, norm_origin_y, inv_scale_x, inv_scale_y) =
         match lg.units {
             GradientUnits::ObjectBoundingBox => {
@@ -992,14 +859,10 @@ fn render_radial(
         return;
     };
 
-    // Honor an offset focal point (fx/fy); `center` coincides with the focal
-    // only when the gradient is concentric.
+    // Honor an offset focal point (fx/fy); `center` coincides with the focal only when the gradient is concentric.
     let focal = resolve_radial_focal(rg, geometry_bounds, ctx);
 
-    // Resolve the focal radius (`fr`) to the same absolute space as `r`. It is
-    // a radial distance, so its percentage resolves against the normalized
-    // diagonal (kept scalar; the focal disk is approximated as a circle, which
-    // is exact for the common `fr=0` case).
+    // Resolve the focal radius (`fr`) to the same absolute space as `r`.
     let nd = normalized_diagonal(
         geometry_bounds.size().width,
         geometry_bounds.size().height,

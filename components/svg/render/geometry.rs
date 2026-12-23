@@ -2,12 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! Render-space geometry: clip geometry resolution and shape → bez-path
-//! conversion used by the WebRender / vello_cpu pipeline.
-//!
-//! Lives in the render half (not [`crate::model`]) because it produces
-//! WebRender display-list types ([`LayoutRect`], [`BorderRadius`]) and
-//! [`kurbo::BezPath`] rasterization geometry, not pure data.
+//! Render-space geometry: clip geometry resolution and shape → bez-path conversion used by the WebRender / vello_cpu pipeline.
 
 use kurbo::Shape as _;
 use webrender_api::BorderRadius;
@@ -20,13 +15,7 @@ use crate::model::geometry::{PathCommand, PathData, Point};
 use crate::model::style::{BasicShapeClip, FillRule, ShapeRadius};
 use crate::model::units::LengthOrPercent;
 
-/// How clip/mask geometry maps from its local coordinates into the clipped
-/// element's coordinate space.
-///
-/// `objectBoundingBox` coordinates are fractions (0..1) of the clipped
-/// element's bounding box: each axis is scaled by that bbox's width/height and
-/// offset by its origin (in the current spatial node's space, i.e. after the
-/// `svg_origin` translation). `userSpaceOnUse` coordinates are used as-is.
+/// How clip/mask geometry maps from its local coordinates into the clipped element's coordinate space.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ClipSpace {
     pub sx: f32,
@@ -37,11 +26,6 @@ pub(crate) struct ClipSpace {
 
 impl ClipSpace {
     /// Resolve the clip coordinate transform.
-    ///
-    /// `bbox` is the clipped/masked element's local-space bounding box, used to
-    /// scale `objectBoundingBox` fractions. `None` (or a degenerate bbox) falls
-    /// back to identity scale, which matches the SVG spec's "no geometry"
-    /// behaviour: the clip is empty and the element is clipped away.
     pub(crate) fn new(
         svg_origin: LayoutPoint,
         units: ClipPathUnits,
@@ -67,20 +51,13 @@ impl ClipSpace {
         }
     }
 
-    /// The uniform scale for a length that cannot be resolved per-axis — the
-    /// radius of a `<circle>` under `objectBoundingBox`, per the SVG 1.1 note:
-    /// normalized to the length of the bbox diagonal (√((w²+h²)/2)).
+    /// The uniform scale for a length that cannot be resolved per-axis — the radius of a `<circle>` under `objectBoundingBox`, per the SVG 1.1 note ...
     pub(crate) fn uniform_scale(self) -> f32 {
         ((self.sx * self.sx + self.sy * self.sy) / 2.0).sqrt()
     }
 }
 
 /// Clip geometry result — the resolved shape a clip-path/mask applies.
-///
-/// * [`ClipGeometry::RoundedRect`] and [`ClipGeometry::Rect`] map directly to
-///   WebRender's native `define_clip_rounded_rect` / `define_clip_rect`.
-/// * [`ClipGeometry::Path`] carries the actual [`kurbo::BezPath`] (already in
-///   clip space) so the effect layer can rasterize it into an image-mask clip.
 #[derive(Debug, Clone)]
 pub(crate) enum ClipGeometry {
     RoundedRect {
@@ -98,37 +75,22 @@ pub(crate) enum ClipGeometry {
 }
 
 /// A clip that must be applied during vello_cpu rasterization.
-///
-/// WebRender 0.70's "quad" rendering path (used for `Rectangle`, `Image`, and
-/// gradient primitives) panics when a clip chain contains an image-mask clip
-/// (`bug: image-masks not expected on rect/quads`), so arbitrary polygon/path
-/// clips cannot be expressed as WebRender clip items. Instead the traversal
-/// carries the raw path geometry and applies it as a vello clip when the
-/// clipped shape is rasterized.
 #[derive(Debug, Clone)]
 pub(crate) struct ComplexClip {
-    /// The clip path in target user space (already translated by the node's
-    /// `cur_origin`/`svg_origin`).
+    /// The clip path in target user space (already translated by the node's `cur_origin`/`svg_origin`).
     pub path: kurbo::BezPath,
     pub fill_rule: FillRule,
-    /// True when this clip also has an exact WebRender clip-chain equivalent
-    /// (circle/rect/rounded-rect), so native shapes can keep using the chain
-    /// instead of falling back to rasterization. False for polygon/path clips,
-    /// whose only native form is a bounding-rect approximation.
+    /// True when this clip also has an exact WebRender clip-chain equivalent (circle/rect/rounded-rect), so native shapes can keep using the chain instead ...
     pub native: bool,
 }
 
-/// Convert resolved clip geometry into a [`ComplexClip`] for CPU-rasterized
-/// shapes. Every clip geometry can be rasterized this way; `native` records
-/// whether the same geometry is also expressible as a native WebRender clip
-/// chain (rect/rounded-rect), which lets native shapes stay on the fast path.
+/// Convert resolved clip geometry into a [`ComplexClip`] for CPU-rasterized shapes.
 pub(crate) fn clip_geometry_to_complex_clip(geometry: &ClipGeometry) -> Option<ComplexClip> {
     use kurbo::{Ellipse, Rect, RoundedRect, Vec2};
 
     let (path, native) = match geometry {
         ClipGeometry::RoundedRect { bounds, radii } => {
-            // This codebase builds rounded-rect radii with `all_equal_radius`,
-            // so all four corners share one (rx, ry).
+            // This codebase builds rounded-rect radii with `all_equal_radius`, so all four corners share one (rx, ry).
             let rx = radii.top_left.width as f64;
             let ry = radii.top_left.height as f64;
             let w = bounds.size().width as f64;
@@ -144,8 +106,7 @@ pub(crate) fn clip_geometry_to_complex_clip(geometry: &ClipGeometry) -> Option<C
                     true,
                 )
             } else {
-                // Circular-corner rounded rect (or a circular approximation for
-                // the rare elliptical-corner case, which kurbo can't express).
+                // Circular-corner rounded rect (or a circular approximation for the rare elliptical-corner case, which kurbo can't express).
                 let r = if (rx - ry).abs() < 0.001 {
                     rx
                 } else {
@@ -193,14 +154,6 @@ pub(crate) fn clip_geometry_to_complex_clip(geometry: &ClipGeometry) -> Option<C
 
 impl Shape {
     /// Return clip geometry for this shape, if supported.
-    ///
-    /// Returns `None` for shapes that cannot participate in clip paths
-    /// (line only — has no area).
-    ///
-    /// `clip_rule` selects how self-intersecting / multi-subpath shapes are
-    /// filled; it only affects polygon/polyline/path clip geometry (a
-    /// rect/circle/ellipse has a single non-self-intersecting outline, so the
-    /// fill rule makes no difference for them).
     pub(crate) fn clip_info(&self, space: ClipSpace, clip_rule: FillRule) -> Option<ClipGeometry> {
         match self {
             Shape::Rect(r) => r.clip_info(space),
@@ -213,10 +166,7 @@ impl Shape {
         }
     }
 
-    /// Axis-aligned bounding box of the shape's fill geometry in local
-    /// coordinates (no stroke expansion), used to resolve the SVG filter
-    /// region (`objectBoundingBox` units). Returns a zero rect for shapes with
-    /// no area (line) or degenerate geometry.
+    /// Axis-aligned bounding box of the shape's fill geometry in local coordinates (no stroke expansion), used to resolve the SVG filter region ...
     pub(crate) fn local_bounds(&self) -> LayoutRect {
         let Some(bez) = self.to_bez_path() else {
             return LayoutRect::zero();
@@ -228,8 +178,7 @@ impl Shape {
         )
     }
 
-    /// Convert the shape to a [`kurbo::BezPath`] in its local coordinate
-    /// space, used for vello_cpu rasterization (gradient fills/strokes).
+    /// Convert the shape to a [`kurbo::BezPath`] in its local coordinate space, used for vello_cpu rasterization (gradient fills/strokes).
     pub(crate) fn to_bez_path(&self) -> Option<kurbo::BezPath> {
         use kurbo::{BezPath, Circle, Ellipse, Rect, RoundedRect, RoundedRectRadii, Vec2};
 
@@ -288,9 +237,7 @@ impl Circle {
     pub(crate) fn clip_info(&self, space: ClipSpace) -> Option<ClipGeometry> {
         let cx = self.cx.get() * space.sx + space.ox;
         let cy = self.cy.get() * space.sy + space.oy;
-        // A `<circle>` in `objectBoundingBox` units is scaled per axis by the
-        // clipped element's bbox, so it becomes an ellipse unless the box is
-        // square (matching Chrome). `userSpaceOnUse` keeps `sx == sy == 1`.
+        // A `<circle>` in `objectBoundingBox` units is scaled per axis by the clipped element's bbox, so it becomes an ellipse unless the box is square ...
         let rx = self.r.get() * space.sx;
         let ry = self.r.get() * space.sy;
         let bounds = LayoutRect::from_origin_and_size(
@@ -370,8 +317,7 @@ impl Polygon {
 }
 
 impl Polyline {
-    /// Clip geometry for this polyline. A clip path fills the polyline as if
-    /// it were closed (per SVG 2), so the mask path is closed for filling.
+    /// Clip geometry for this polyline.
     pub(crate) fn clip_info(&self, space: ClipSpace, clip_rule: FillRule) -> Option<ClipGeometry> {
         if self.points.len() < 3 {
             return None;
@@ -409,21 +355,14 @@ pub(crate) fn points_to_bez(points: &[Point], close: bool) -> kurbo::BezPath {
             bez.line_to((p.x as f64, p.y as f64));
         }
     }
-    // Closing an empty path (no preceding `MoveTo`) panics in kurbo. An empty
-    // point list is valid SVG that renders nothing, so skip the close.
+    // Closing an empty path (no preceding `MoveTo`) panics in kurbo.
     if close && !points.is_empty() {
         bez.close_path();
     }
     bez
 }
 
-/// Build a combined fill path for a text span from its shaped glyph outlines,
-/// in the span's local user space. Returns `None` when no glyph has an outline
-/// (spaces, bitmap glyphs, or a platform that provides none).
-///
-/// The glyph outlines are already positioned relative to the span's baseline
-/// origin, so the path is built at `origin + advance/alignment offset + glyph
-/// position + contour point`, mirroring the text renderer's glyph placement.
+/// Build a combined fill path for a text span from its shaped glyph outlines, in the span's local user space.
 pub(crate) fn text_to_bez_path(span: &TextSpan) -> Option<kurbo::BezPath> {
     let offset = span.text_anchor.alignment_offset();
     let anchor_offset = (if span.rtl { -1.0 - offset } else { offset }) * span.total_advance();
@@ -456,10 +395,7 @@ pub(crate) fn text_to_bez_path(span: &TextSpan) -> Option<kurbo::BezPath> {
     any.then_some(path)
 }
 
-/// Convert a model [`PathData`] back into a [`kurbo::BezPath`] for
-/// rasterization. This is the render half of the layout → model → render path
-/// boundary: the layout layer produces [`PathData`] (from
-/// `kurbo::BezPath::from_svg`) and here we round-trip it back into kurbo space.
+/// Convert a model [`PathData`] back into a [`kurbo::BezPath`] for rasterization.
 pub(crate) fn path_data_to_bez(path: &PathData) -> kurbo::BezPath {
     let mut bez = kurbo::BezPath::new();
     for cmd in &path.commands {
@@ -480,9 +416,7 @@ pub(crate) fn path_data_to_bez(path: &PathData) -> kurbo::BezPath {
     bez
 }
 
-/// Translate a local-space [`kurbo::BezPath`] into clip space via [`ClipSpace`]:
-/// per-axis scale (objectBoundingBox fractions, or identity) then translate by
-/// the shape's origin in the current coordinate system.
+/// Translate a local-space [`kurbo::BezPath`] into clip space via [`ClipSpace`]: per-axis scale (objectBoundingBox fractions, or identity) then ...
 pub(crate) fn transform_clip_path(path: &kurbo::BezPath, space: ClipSpace) -> kurbo::BezPath {
     let mut transformed = path.clone();
     transformed.apply_affine(kurbo::Affine::scale_non_uniform(
@@ -496,9 +430,7 @@ pub(crate) fn transform_clip_path(path: &kurbo::BezPath, space: ClipSpace) -> ku
     transformed
 }
 
-/// Build a [`ClipGeometry::Path`] from a local-space [`kurbo::BezPath`]:
-/// transform it into clip space, derive its bounding box, and tag it with the
-/// given fill rule.
+/// Build a [`ClipGeometry::Path`] from a local-space [`kurbo::BezPath`]: transform it into clip space, derive its bounding box, and tag it with the ...
 pub(crate) fn clip_path_geometry(
     path: &kurbo::BezPath,
     space: ClipSpace,
@@ -521,11 +453,6 @@ pub(crate) fn clip_path_geometry(
 }
 
 /// Resolve a circle/ellipse radius against the reference box.
-///
-/// An explicit `<length-percentage>` radius resolves its percentage against the
-/// box diagonal (`uniform_scale`, per CSS Shapes); the keyword radii resolve
-/// against the box side lengths. The corner keywords coincide for a centered
-/// shape and resolve to the box center-to-corner distance.
 fn resolve_shape_radius(r: &ShapeRadius, w: f32, h: f32, space: ClipSpace) -> f32 {
     match r {
         ShapeRadius::Value(lop) => match lop {
@@ -538,13 +465,7 @@ fn resolve_shape_radius(r: &ShapeRadius, w: f32, h: f32, space: ClipSpace) -> f3
     }
 }
 
-/// Resolve an inline CSS basic-shape clip against the element's fill bounding
-/// box (the reference box) into native clip geometry.
-///
-/// Percentages resolve against the box dimensions; lengths are measured from
-/// the box origin — exactly [`ClipSpace`]'s `objectBoundingBox` mapping. The
-/// box origin is `svg_origin + bbox.min`, so the resulting geometry lives in
-/// the same space as a `url(#clipPath)` with `objectBoundingBox` units.
+/// Resolve an inline CSS basic-shape clip against the element's fill bounding box (the reference box) into native clip geometry.
 pub(crate) fn basic_shape_clip_geometry(
     shape: &BasicShapeClip,
     svg_origin: LayoutPoint,
@@ -555,8 +476,7 @@ pub(crate) fn basic_shape_clip_geometry(
     let w = space.sx;
     let h = space.sy;
 
-    // Resolve a horizontal coordinate: a length is measured from the box
-    // origin, a percentage is a fraction of the box width plus the origin.
+    // Resolve a horizontal coordinate: a length is measured from the box origin, a percentage is a fraction of the box width plus the origin.
     let cx = |lop: LengthOrPercent| match lop {
         LengthOrPercent::Length(l) => space.ox + l.get(),
         LengthOrPercent::Percent(p) => space.ox + p * w,
@@ -651,8 +571,7 @@ pub(crate) fn basic_shape_clip_geometry(
             if bez.elements().is_empty() {
                 return None;
             }
-            // The path coordinates are already in user units and are re-anchored
-            // to the reference-box origin (no percentage scaling).
+            // The path coordinates are already in user units and are re-anchored to the reference-box origin (no percentage scaling).
             let no_scale = ClipSpace {
                 sx: 1.0,
                 sy: 1.0,
@@ -665,13 +584,6 @@ pub(crate) fn basic_shape_clip_geometry(
 }
 
 /// Merge multiple clip geometries into a single union clip path.
-///
-/// WebRender clip chains intersect (AND), but an SVG `<clipPath>` with several
-/// child shapes clips to their *union*. Appending every shape outline into one
-/// path and filling it with the non-zero rule yields that union: kurbo shapes
-/// are all wound clockwise in y-down space, so overlapping contours add winding
-/// instead of cancelling. A union has no native clip-chain equivalent, so the
-/// result is a [`ClipGeometry::Path`] that forces vello rasterization.
 pub(crate) fn union_clip_geometry(geometries: &[ClipGeometry]) -> Option<ClipGeometry> {
     let mut merged = kurbo::BezPath::new();
     let mut any = false;

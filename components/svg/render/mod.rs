@@ -3,9 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Rendering half of the engine.
-//!
-//! Consumes the [`crate::model`] tree and emits WebRender display-list
-//! commands. Kept private — the public entry point is [`crate::render_svg_tree`].
 
 pub(crate) mod effects;
 pub(crate) mod geometry;
@@ -19,10 +16,7 @@ use crate::model::element::{Container, SvgImage, SvgNode, SvgTag, TextSpan};
 use crate::model::resource::ResourceKey;
 use crate::model::style::NodeStyle;
 
-/// A renderable leaf of a clip/mask definition subtree: a shape, a text run,
-/// or an image. Used by clip/mask collection so that text glyphs and images
-/// are included alongside shapes (unlike [`SvgNode::for_each_shape_leaf`],
-/// which skips them).
+/// A renderable leaf of a clip/mask definition subtree: a shape, a text run, or an image.
 #[derive(Clone, Copy)]
 pub(crate) enum EffectLeaf<'a> {
     Shape(&'a Shape),
@@ -31,12 +25,7 @@ pub(crate) enum EffectLeaf<'a> {
 }
 
 impl SvgNode {
-    /// Flatten container groups and invoke `f(shape, style)` for every shape
-    /// leaf under this node. Non-shape leaves (text, image, …) are skipped.
-    ///
-    /// Used by clip/mask collection and pattern/marker content rendering so
-    /// that nested `<g>`/`<use>`/`<symbol>` wrappers inside a definition are
-    /// honoured instead of being silently dropped.
+    /// Flatten container groups and invoke `f(shape, style)` for every shape leaf under this node.
     pub(crate) fn for_each_shape_leaf<F>(&self, f: &mut F)
     where
         F: FnMut(&Shape, &NodeStyle),
@@ -53,11 +42,7 @@ impl SvgNode {
         }
     }
 
-    /// Flatten container groups and invoke `f(leaf, style)` for every renderable
-    /// leaf (shape, text run, image) under this node. `<defs>` is skipped.
-    ///
-    /// Unlike [`SvgNode::for_each_shape_leaf`], this also visits text and image
-    /// leaves so clip-path/mask content can include glyphs and images.
+    /// Flatten container groups and invoke `f(leaf, style)` for every renderable leaf (shape, text run, image) under this node.
     pub(crate) fn for_each_effect_leaf<F>(&self, f: &mut F)
     where
         F: for<'a> FnMut(EffectLeaf<'a>, &'a NodeStyle),
@@ -81,8 +66,7 @@ pub(crate) fn to_wr_image_key(key: ResourceKey) -> webrender_api::ImageKey {
     webrender_api::ImageKey(webrender_api::IdNamespace(key.namespace), key.id)
 }
 
-/// Reconstruct the WebRender font instance key from an opaque model
-/// [`ResourceKey`].
+/// Reconstruct the WebRender font instance key from an opaque model [`ResourceKey`].
 pub(crate) fn to_wr_font_key(key: ResourceKey) -> webrender_api::FontInstanceKey {
     webrender_api::FontInstanceKey(webrender_api::IdNamespace(key.namespace), key.id)
 }

@@ -6,13 +6,7 @@
 
 use malloc_size_of_derive::MallocSizeOf;
 
-/// An opaque handle to a WebRender resource (an image or font instance)
-/// uploaded by the layout layer during build.
-///
-/// Stores only the raw `(namespace, id)` pair so the model carries no
-/// WebRender dependency; the render layer reconstructs the concrete
-/// [`webrender_api`] key type (`ImageKey` / `FontInstanceKey`) when pushing
-/// display items.
+/// An opaque handle to a WebRender resource (an image or font instance) uploaded by the layout layer during build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, MallocSizeOf)]
 pub struct ResourceKey {
     /// WebRender id namespace.

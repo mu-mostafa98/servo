@@ -3,10 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Inline CSS parsing for SVG `<style>` elements.
-//!
-//! Parses class-based CSS rules from `<style>` elements inside SVG subtrees
-//! and applies them to shape styles.  This is a simple best-effort parser
-//! (not a full CSS engine) — it handles `.class { prop: value; }` syntax.
 
 use std::collections::HashMap;
 
@@ -20,8 +16,7 @@ use svgtypes::Color as SvgColor;
 use crate::svg::primitives::attrs::{SVG_DEFAULT_FONT_SIZE, get_attr, parse_length_token};
 use crate::svg::primitives::paint::parse_paint_server;
 
-/// A simple mapping from class name to (property → value) parsed from
-/// `<style>` elements inside an SVG subtree.
+/// A simple mapping from class name to (property → value) parsed from `<style>` elements inside an SVG subtree.
 pub(crate) type CssClassRules = HashMap<String, HashMap<String, String>>;
 
 /// Collect CSS class rules from all `<style>` elements inside the SVG DOM subtree.
@@ -77,8 +72,6 @@ fn parse_svg_class_rules(css_text: &str) -> CssClassRules {
             continue;
         }
         // Skip leading at-rules (`@import url(...);`, `@charset ...;`, ...).
-        // They terminate with `;`, not `}`, so a preceding at-rule would
-        // otherwise be merged into the selector and drop the rule after it.
         let selector = selector.rsplit(';').next().unwrap_or("").trim();
         if !selector.starts_with('.') {
             continue;

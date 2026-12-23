@@ -2,8 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! `fill` / `fill-opacity` / `fill-rule` — the `ComputedValues` → [`FillParams`]
-//! bridge and the matching presentation-attribute application.
+//! `fill` / `fill-opacity` / `fill-rule` — the `ComputedValues` → [`FillParams`] bridge and the matching presentation-attribute application.
 
 use script::layout_dom::ServoLayoutElement;
 use servo_svg::style::paint_servers::PaintServer;
@@ -38,8 +37,7 @@ impl FromComputedValues for FillParams {
                 fill_rule,
             }),
             ResolvedPaint::PaintServer(id) => Some(FillParams {
-                // An invalid/missing reference falls back to black at resolve
-                // time (see `resolve_paint_server`).
+                // An invalid/missing reference falls back to black at resolve time (see `resolve_paint_server`).
                 paint_server: Some(PaintServer::Ref {
                     id: Id::new(id),
                     fallback: None,

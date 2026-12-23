@@ -3,10 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG transform WebRender integration.
-//!
-//! Applies each [`TransformOp`](crate::model::transform::TransformOp) operation
-//! (translate, scale, rotate) onto a WebRender display list builder by
-//! pushing reference frames.
 
 use euclid::Transform2D;
 use webrender_api::units::{LayoutPoint, LayoutTransform};
@@ -27,9 +23,6 @@ pub(crate) struct TransformResult {
 }
 
 /// Apply a transform operation onto a WebRender display list builder.
-///
-/// Returns the new origin and spatial id for child elements, and whether
-/// a reference frame was pushed (caller must call `wr.pop_reference_frame()`).
 pub(crate) fn apply_transform_op(
     op: &TransformOp,
     origin: LayoutPoint,
@@ -63,9 +56,7 @@ pub(crate) fn apply_transform_op(
             }
         },
         TransformOp::SkewX(angle_deg) => {
-            // skewX(a): x' = x + tan(a)·y, y' = y. Applied as a reference frame,
-            // exactly like `Scale`/`Rotate`/`Matrix` (no coordinate-space
-            // fallback is needed).
+            // skewX(a): x' = x + tan(a)·y, y' = y.
             let radians = angle_deg.to_radians();
             let tan_a = radians.tan();
             let xform: Transform2D<f32, (), ()> = Transform2D::new(1.0, 0.0, tan_a, 1.0, 0.0, 0.0);
@@ -122,13 +113,11 @@ fn push_reference_frame(
     )
 }
 
-/// Build a combined matrix for `rotate(a, cx, cy)`:
-///   translate(cx, cy) × rotate(a) × translate(-cx, -cy)
+/// Build a combined matrix for `rotate(a, cx, cy)`: translate(cx, cy) × rotate(a) × translate(-cx, -cy)
 fn build_rotation_transform(angle_deg: f32, cx: f32, cy: f32) -> LayoutTransform {
     let radians = angle_deg.to_radians();
     let (s, c) = radians.sin_cos();
-    // `a.then(b) == b * a`, so compose in the reverse order to obtain
-    // T(cx,cy) · R(a) · T(-cx,-cy) (rotate about the pivot (cx,cy)).
+    // `a.then(b) == b * a`, so compose in the reverse order to obtain T(cx,cy) · R(a) · T(-cx,-cy) (rotate about the pivot (cx,cy)).
     let t1: Transform2D<f32, (), ()> = Transform2D::translation(-cx, -cy);
     let rotate: Transform2D<f32, (), ()> = Transform2D::new(c, s, -s, c, 0.0, 0.0);
     let t2: Transform2D<f32, (), ()> = Transform2D::translation(cx, cy);
@@ -144,7 +133,6 @@ fn op_to_matrix(op: &TransformOp) -> Transform2D<f32, (), ()> {
         TransformOp::Rotate(a, cx, cy) => {
             let (s, c) = a.to_radians().sin_cos();
             // SVG `rotate(a)` is clockwise (y-down): x' = c·x − s·y, y' = s·x + c·y.
-            // rotate(a, cx, cy) = translate(cx,cy) · rotate(a) · translate(-cx,-cy).
             let rotate: Transform2D<f32, (), ()> = Transform2D::new(c, s, -s, c, 0.0, 0.0);
             Transform2D::translation(-*cx, -*cy)
                 .then(&rotate)
@@ -162,26 +150,17 @@ fn op_to_matrix(op: &TransformOp) -> Transform2D<f32, (), ()> {
     }
 }
 
-/// The combined transform matrix for a list of operations, applied left-to-right
-/// (matching SVG semantics: the leftmost transform is the outer/last-applied one).
+/// The combined transform matrix for a list of operations, applied left-to-right (matching SVG semantics: the leftmost transform is the ...
 pub(crate) fn compute_transform_matrix(ops: &[TransformOp]) -> Transform2D<f32, (), ()> {
     let mut matrix = Transform2D::<f32, (), ()>::identity();
     for op in ops {
-        // `a.then(b) == b * a`, so pre-multiply to keep left-to-right order:
-        // translate(160,10) scale(1.5) → T(160,10) * S(1.5).
+        // `a.then(b) == b * a`, so pre-multiply to keep left-to-right order: translate(160,10) scale(1.5) → T(160,10) * S(1.5).
         matrix = op_to_matrix(op).then(&matrix);
     }
     matrix
 }
 
-/// Compute the approximate per-axis scale factors from a list of transform
-/// operations.
-///
-/// Returns the product of all scale factors in the transform chain as
-/// `(scale_x, scale_y)`. Used to compensate stroke widths for
-/// `vector-effect: non-scaling-stroke`; the per-axis form is required because a
-/// non-uniform scale (e.g. `scale(2, 0.6)`) must be compensated per-axis for the
-/// stroke to stay constant in screen space.
+/// Compute the approximate per-axis scale factors from a list of transform operations.
 pub(crate) fn compute_transform_scale(ops: &[TransformOp]) -> (f32, f32) {
     let mut scale_x: f32 = 1.0;
     let mut scale_y: f32 = 1.0;
@@ -205,18 +184,7 @@ pub(crate) fn compute_transform_scale(ops: &[TransformOp]) -> (f32, f32) {
 
 /// Convert a `Transform2D` to a `LayoutTransform` suitable for WebRender.
 pub(crate) fn to_layout_transform(xform: &Transform2D<f32, (), ()>) -> LayoutTransform {
-    // euclid's `m` fields are named row-first but `transform_point` reads them
-    // transposed (both `Transform2D` and `Transform3D` are effectively
-    // column-major):
-    //
-    //   Transform2D:  x' = m11·x + m21·y + m31
-    //                 y' = m12·x + m22·y + m32
-    //   Transform3D:  x' = m11·x + m21·y + m31·z + m41
-    //                 y' = m12·x + m22·y + m32·z + m42
-    //
-    // So a 2D affine embeds into a 3D affine with the 2D translation (m31, m32)
-    // landing in the 3D translation slots (m41, m42) and a unit perspective row
-    // (0, 0, 0, 1). This is exactly `Transform3D::new_2d(m11, m12, m21, m22, m31, m32)`.
+    // euclid's `m` fields are named row-first but `transform_point` reads them transposed (both `Transform2D` and `Transform3D` are effectively ...
     LayoutTransform::new_2d(
         xform.m11, xform.m12, xform.m21, xform.m22, xform.m31, xform.m32,
     )

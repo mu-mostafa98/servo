@@ -3,28 +3,13 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Bounded cache of CPU-rasterized SVG shape pixels.
-//!
-//! The SVG engine rasterizes complex shapes (`path`/`polygon`/`polyline`) with
-//! `vello_cpu` during display-list construction. That work is expensive and
-//! used to repeat on every display-list build — every hover, `:active` or
-//! class change re-drew every shape.
-//!
-//! This cache stores the produced pixels keyed by the engine's **content
-//! fingerprint** (see `servo_svg`'s `raster_content_key`): geometry, resolved
-//! paint and style. The fingerprint deliberately excludes translation, so
-//! moving a shape without changing its content also reuses the pixels.
-//!
-//! Entries are bounded by a byte budget and evicted least-recently-used. The
-//! pixel allocations are shared (`Arc`) with the image cache's upload, so an
-//! entry costs memory only once.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use servo_svg::{CachedRaster, RasterCache};
 
-/// Byte budget for cached raster pixels. Matches the image cache's raw-pixel
-/// budget, so both together stay within a predictable bound.
+/// Byte budget for cached raster pixels.
 const RASTER_CACHE_BYTES_LIMIT: usize = 64 * 1024 * 1024;
 
 #[derive(Default)]
@@ -36,8 +21,7 @@ struct CacheState {
     bytes: usize,
 }
 
-/// The layout-thread raster cache, shared across reflows through the
-/// [`crate::context::LayoutContext`] (like the SVG subtree cache).
+/// The layout-thread raster cache, shared across reflows through the [`crate::context::LayoutContext`] (like the SVG subtree cache).
 pub(crate) struct RasterCacheImpl {
     state: Mutex<CacheState>,
     /// Byte budget; injectable so tests can exercise eviction cheaply.

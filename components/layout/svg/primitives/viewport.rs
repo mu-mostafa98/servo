@@ -17,24 +17,17 @@ use web_atoms::ns;
 use crate::svg::limits::MAX_VIEWPORT_DIMENSION;
 use crate::svg::primitives::attrs::{parse_inline_style_prop, parse_length_value};
 
-/// Default SVG font size used to resolve font-relative lengths (`em`/`ex`) on
-/// viewport-establishing elements (matches the geometry layer's convention).
+/// Default SVG font size used to resolve font-relative lengths (`em`/`ex`) on viewport-establishing elements (matches the geometry layer's convention).
 const SVG_DEFAULT_FONT_SIZE: f32 = 16.0;
 
 /// Extract viewport info from the root `<svg>` element.
-///
-/// `width`/`height` are the *resolved* viewport dimensions (in user units),
-/// computed by CSS layout from the `width`/`height` presentation attributes —
-/// not re-parsed here. This keeps percentage/unit resolution for the root's
-/// viewport size in the one place that knows the containing-block size.
 pub(crate) fn extract_viewport_info<'dom>(
     node: ServoLayoutNode<'dom>,
     width: f32,
     height: f32,
 ) -> ViewportInfo {
     let Some(element) = node.as_element() else {
-        // Non-element nodes carry no viewport attributes; fall back to the
-        // resolved `width`/`height` with no `viewBox`/`preserveAspectRatio`.
+        // Non-element nodes carry no viewport attributes; fall back to the resolved `width`/`height` with no `viewBox`/`preserveAspectRatio`.
         return ViewportInfo {
             width: Length::new(width),
             height: Length::new(height),
@@ -72,14 +65,6 @@ pub(crate) fn extract_viewport_info<'dom>(
 }
 
 /// Extract viewport info from a **nested** `<svg>` element (not the root).
-///
-/// Unlike the root (whose size is imposed by layout), a nested `<svg>` carries
-/// its own `x`/`y`/`width`/`height` attributes that position and size the
-/// sub-viewport, plus an optional `viewBox` and `preserveAspectRatio`.
-///
-/// `parent_vw`/`parent_vh` are the current viewport's percentage-resolution
-/// reference dimensions: the nested element's `x`/`y`/`width`/`height`
-/// percentages resolve against them (§8.8).
 pub(crate) fn extract_nested_viewport<'dom>(
     node: ServoLayoutNode<'dom>,
     parent_vw: f32,
@@ -91,8 +76,7 @@ pub(crate) fn extract_nested_viewport<'dom>(
             .attribute_as_str(&ns!(), &LocalName::from(attr))
             .map(|s| s.to_string())
     };
-    // `x`/`width` percentages resolve against the parent viewport width;
-    // `y`/`height` percentages against the parent viewport height.
+    // `x`/`width` percentages resolve against the parent viewport width; `y`/`height` percentages against the parent viewport height.
     let parse_len = |attr: &str, default: f32, reference: f32| -> f32 {
         get(attr)
             .and_then(|v| parse_length_value(&v, SVG_DEFAULT_FONT_SIZE, reference))
@@ -111,8 +95,7 @@ pub(crate) fn extract_nested_viewport<'dom>(
         x: Length::new(parse_len("x", 0.0, parent_vw)),
         y: Length::new(parse_len("y", 0.0, parent_vh)),
         viewport: ViewportInfo {
-            // A nested `<svg>` defaults to 100% of the parent viewport (§8.8), so
-            // the fallback is the parent reference dimension itself.
+            // A nested `<svg>` defaults to 100% of the parent viewport (§8.8), so the fallback is the parent reference dimension itself.
             width: Length::new(parse_len("width", parent_vw, parent_vw).min(MAX_VIEWPORT_DIMENSION)),
             height: Length::new(parse_len("height", parent_vh, parent_vh).min(MAX_VIEWPORT_DIMENSION)),
             view_box: get("viewBox").as_deref().and_then(extract_viewbox),
@@ -125,9 +108,6 @@ pub(crate) fn extract_nested_viewport<'dom>(
 }
 
 /// Compute the percentage-resolution reference dimensions for the root viewport.
-///
-/// SVG percentages resolve against the `viewBox` extent when one is present,
-/// otherwise against the viewport `width`/`height` attributes.
 pub(crate) fn viewport_reference(vp: &ViewportInfo) -> (f32, f32) {
     match vp.view_box.as_ref() {
         Some(vb) => (vb.width.get(), vb.height.get()),
@@ -137,9 +117,6 @@ pub(crate) fn viewport_reference(vp: &ViewportInfo) -> (f32, f32) {
 
 
 /// Parse a `preserveAspectRatio` attribute value.
-///
-/// SVG spec: `<align> <meetOrSlice>?`
-/// Defaults to `xMidYMid meet`.
 pub(crate) fn parse_aspect_ratio(value: &str) -> AspectRatio {
     let value = value.trim();
     if value.is_empty() || value.eq_ignore_ascii_case("none") {
@@ -183,9 +160,6 @@ pub(crate) fn parse_aspect_ratio(value: &str) -> AspectRatio {
 
 
 /// Parse the `viewBox` attribute value into a [`ViewBox`].
-///
-/// Delegates to [`svgtypes::ViewBox`] for spec-compliant parsing.
-/// Handles formats: `"0 0 200 200"`, `"0,0 200,200"`, etc.
 pub(crate) fn extract_viewbox(value: &str) -> Option<ViewBox> {
     value.parse::<SvgViewBox>().ok().map(|vb| ViewBox {
         min_x: Length::new(vb.x as f32),
@@ -226,7 +200,6 @@ mod tests {
     #[test]
     fn viewbox_invalid_too_many() {
         // svgtypes::ViewBox tolerates trailing data by spec (it stops at the 4th number).
-        // If there are at least 4 valid numbers, it parses OK.
         assert!(extract_viewbox("0 0 200 200 100").is_some());
     }
 

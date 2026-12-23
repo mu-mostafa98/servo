@@ -14,9 +14,6 @@ use crate::render::renderer::polyline::points_to_bez;
 use crate::render::renderer::{Render, RenderContext, color_interpolation, non_scaling_stroke};
 
 /// Renders an SVG `<polygon>` as a closed path.
-///
-/// - Default: vello_cpu rasterization.
-/// - `native_rendering` (pattern content): WebRender primitives.
 impl Render for Polygon {
     fn render(&self, ctx: &mut RenderContext) {
         let points: Vec<KurboPoint> = self
@@ -38,14 +35,9 @@ impl Render for Polygon {
             return;
         }
 
-        // A two-point polygon is a degenerate closed shape (zero area): its fill
-        // is nothing and its stroke is just the segment between the two points.
-        // Keeping it closed makes kurbo's stroke of the zero-area outline draw
-        // nothing, so treat it as an open path (like a `<polyline>`) so the
-        // stroke renders the segment — matching Chrome.
+        // A two-point polygon is a degenerate closed shape (zero area): its fill is nothing and its stroke is just the segment between the two points.
         let bez = points_to_bez(&points, points.len() > 2);
-        // CPU-rasterized shapes bypass reference frames, so fold the nested
-        // viewBox translation into the raster position explicitly.
+        // CPU-rasterized shapes bypass reference frames, so fold the nested viewBox translation into the raster position explicitly.
         let raster_origin = LayoutPoint::new(
             ctx.svg_origin.x + ctx.raster_offset.x,
             ctx.svg_origin.y + ctx.raster_offset.y,

@@ -3,18 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG hit testing.
-//!
-//! Maps a point (in the root viewport's CSS-pixel space, relative to the SVG
-//! element's top-left) back through the root/nested `viewBox` and per-node
-//! transforms, then walks the tree topmost-first and reports the DOM node under
-//! the point (via [`SvgNode::source_node`]).
-//!
-//! Hit areas follow `pointer-events` (SVG default `visiblePainted`):
-//! fill and stroke areas for shapes/text, the viewport rectangle for images,
-//! the bounding box for `all`/`bounding-box`/`visible`, and nothing for `none`.
-//! Hit testing follows the visible result: `clip-path` (and CSS basic-shape
-//! clips) clip hit areas too, while `mask` does not (matching Chrome).
-//! Dashed strokes are hit only on their painted dash segments.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,8 +25,7 @@ use crate::render::geometry::{
 use crate::render::renderer::transform::compute_transform_matrix;
 use crate::render::traversal::compute_viewbox_transform;
 
-/// Hit-test `point` (CSS px, relative to the root SVG viewport origin) against
-/// `tree`, returning the first hit node's [`SvgNode::source_node`].
+/// Hit-test `point` (CSS px, relative to the root SVG viewport origin) against `tree`, returning the first hit node's [`SvgNode::source_node`].
 pub fn hit_test_svg_tree(
     tree: &SvgTree,
     point: LayoutPoint,
@@ -49,8 +36,7 @@ pub fn hit_test_svg_tree(
     hit_test_node(&tree.root, point, &tree.clip_paths)
 }
 
-/// Map `point` from root viewport space back into the root `viewBox` user
-/// space. With no `viewBox`, the two spaces coincide.
+/// Map `point` from root viewport space back into the root `viewBox` user space.
 fn apply_root_viewbox_inverse(
     tree: &SvgTree,
     point: Point2D<f32, ()>,
@@ -69,8 +55,7 @@ fn apply_root_viewbox_inverse(
     Some(viewbox_to_viewport(vb, sx, sy, ox, oy).inverse()?.transform_point(point))
 }
 
-/// The `viewBox` → viewport transform used by the renderer:
-/// `T(-min) · S(s) · T(o)` maps user space → viewport space.
+/// The `viewBox` → viewport transform used by the renderer: `T(-min) · S(s) · T(o)` maps user space → viewport space.
 fn viewbox_to_viewport(
     vb: &ViewBox,
     sx: f32,
@@ -93,8 +78,7 @@ fn hit_test_node(
     if !node.style.is_displayed() {
         return None;
     }
-    // `<defs>` and `<symbol>` content is only rendered when referenced via
-    // `<use>`, never directly, so it is never a hit target.
+    // `<defs>` and `<symbol>` content is only rendered when referenced via `<use>`, never directly, so it is never a hit target.
     if matches!(
         &node.tag,
         SvgTag::Container(Container::Defs | Container::Symbol)
@@ -104,14 +88,12 @@ fn hit_test_node(
 
     let local = local_point(node, point)?;
 
-    // `clip-path` clips the element *and* its descendants, so a point outside
-    // the clip never reaches the content. `mask` does not affect hit testing.
+    // `clip-path` clips the element *and* its descendants, so a point outside the clip never reaches the content.
     if !clip_allows(node, local, clip_paths) {
         return None;
     }
 
-    // Children paint on top of the parent's own content, so hit-test them
-    // first, in reverse document order (topmost sibling first).
+    // Children paint on top of the parent's own content, so hit-test them first, in reverse document order (topmost sibling first).
     for child in node.children.iter().rev() {
         if let Some(hit) = hit_test_node(child, local, clip_paths) {
             return Some(hit);
@@ -135,15 +117,13 @@ fn hit_test_node(
     if hit { node.source_node } else { None }
 }
 
-/// Map `point` from the node's parent space into its own local space
-/// (transforms, then a nested `<svg>` viewport when present).
+/// Map `point` from the node's parent space into its own local space (transforms, then a nested `<svg>` viewport when present).
 fn local_point(node: &SvgNode, point: Point2D<f32, ()>) -> Option<Point2D<f32, ()>> {
     let local = compute_transform_matrix(&node.transforms)
         .inverse()?
         .transform_point(point);
 
-    // A nested `<svg>` establishes a viewport: subtract its x/y, then apply
-    // the inverse of its viewBox → viewport transform.
+    // A nested `<svg>` establishes a viewport: subtract its x/y, then apply the inverse of its viewBox → viewport transform.
     Some(match &node.viewport {
         Some(viewport) => {
             let point = Point2D::new(local.x - viewport.x.get(), local.y - viewport.y.get());
@@ -191,8 +171,7 @@ fn shape_hit(
         .map(|fill| fill.fill_rule)
         .unwrap_or(FillRule::NonZero);
 
-    // `visiblePainted` requires an actual fill/stroke paint; the other keywords
-    // define the area regardless of the paint value.
+    // `visiblePainted` requires an actual fill/stroke paint; the other keywords define the area regardless of the paint value.
     let needs_paint = pointer_events == PointerEvents::VisiblePainted;
 
     if pointer_events.allows_fill() &&
@@ -206,12 +185,6 @@ fn shape_hit(
 }
 
 /// Whether a text run is hit at `local` under `pointer_events`.
-///
-/// Text is hit-tested by its **run box** (the shaped advance box spanning the
-/// font's ascent/descent), not the glyph ink: letters' counters and the gaps
-/// between glyphs are part of the target, which is what browsers do. Using the
-/// ink outline makes clicks inside an "A"'s counter or between letters
-/// intermittently miss.
 fn text_hit(
     node: &SvgNode,
     span: &TextSpan,
@@ -230,8 +203,7 @@ fn text_hit(
         return true;
     }
 
-    // `visiblePainted` requires the run to be painted at all (fill or stroke);
-    // the `fill`/`stroke`/`painted` keywords define the area regardless.
+    // `visiblePainted` requires the run to be painted at all (fill or stroke); the `fill`/`stroke`/`painted` keywords define the area regardless.
     if pointer_events == PointerEvents::VisiblePainted {
         return node.style.fill.is_some() ||
             node
@@ -245,8 +217,6 @@ fn text_hit(
 }
 
 /// Whether an `<image>` is hit at `local` under `pointer_events`.
-///
-/// An image's painted area is its viewport rectangle; it has no stroke area.
 fn image_hit(image: &SvgImage, local: Point2D<f32, ()>, pointer_events: PointerEvents) -> bool {
     if image.width <= 0.0 || image.height <= 0.0 {
         return false;
@@ -268,9 +238,6 @@ fn image_hit(image: &SvgImage, local: Point2D<f32, ()>, pointer_events: PointerE
 }
 
 /// Whether a container is hit at `local` under `pointer_events`.
-///
-/// Containers have no painted area of their own, so only the bounding-box modes
-/// make them a target (their content is hit through the children walk).
 fn container_hit(
     node: &SvgNode,
     local: Point2D<f32, ()>,
@@ -302,10 +269,6 @@ fn container_hit(
 
 
 /// Whether `point` lies inside `bez`'s fill area under `rule`.
-///
-/// kurbo's `contains` uses the non-zero winding rule. `evenodd` differs for
-/// self-intersecting outlines and multi-subpath shapes (e.g. a donut whose hole
-/// is a second subpath), so the winding parity is evaluated explicitly there.
 fn fill_contains(bez: &kurbo::BezPath, point: kurbo::Point, rule: FillRule) -> bool {
     let winding = bez.winding(point);
     match rule {
@@ -314,14 +277,7 @@ fn fill_contains(bez: &kurbo::BezPath, point: kurbo::Point, rule: FillRule) -> b
     }
 }
 
-/// Whether `point` lies within the node's stroke area: inside the outline the
-/// stroke would paint for `bez` under the node's stroke width, cap, join,
-/// miter limit and dash pattern.
-///
-/// `require_paint` is set for `visiblePainted`, where a node with no stroke
-/// paint has no stroke area. The `stroke`/`painted` keywords define the area
-/// regardless of the paint value, using the computed default width when the
-/// style carries no stroke parameters.
+/// Whether `point` lies within the node's stroke area: inside the outline the stroke would paint for `bez` under the node's stroke width, cap, join ...
 fn stroke_area_contains(
     node: &SvgNode,
     bez: &kurbo::BezPath,
@@ -361,16 +317,14 @@ fn stroke_area_contains(
             LineCap::Square => kurbo::Cap::Square,
         })
         .with_join(match line_join {
-            // `miter-clip` and `arcs` have no kurbo equivalent; both behave
-            // like a miter for the purposes of the painted area.
+            // `miter-clip` and `arcs` have no kurbo equivalent; both behave like a miter for the purposes of the painted area.
             LineJoin::Miter | LineJoin::MiterClip | LineJoin::Arcs => kurbo::Join::Miter,
             LineJoin::Round => kurbo::Join::Round,
             LineJoin::Bevel => kurbo::Join::Bevel,
         })
         .with_miter_limit(f64::from(miter_limit).max(1.0));
 
-    // Dashed strokes are hit only on their painted segments (matches Chrome):
-    // expand the centerline with the same dash pattern the renderer uses.
+    // Dashed strokes are hit only on their painted segments (matches Chrome): expand the centerline with the same dash pattern the renderer uses.
     let kurbo_stroke = match dash_array {
         Some(dashes) if !dashes.is_empty() && dashes.iter().sum::<f32>() > 0.0 => {
             let pattern: Vec<f64> = dashes.iter().map(|d| *d as f64).collect();
@@ -383,9 +337,7 @@ fn stroke_area_contains(
     outline.contains(point)
 }
 
-/// The local-space bounding box of a node's painted content (its own paint
-/// plus children), used for `all`/`bounding-box`/`visible` hit areas and for
-/// `objectBoundingBox` clip coordinates.
+/// The local-space bounding box of a node's painted content (its own paint plus children), used for `all`/`bounding-box`/`visible` hit areas and for ...
 fn local_bounds(node: &SvgNode) -> Option<kurbo::Rect> {
     let mut bounds: Option<kurbo::Rect> = match &node.tag {
         SvgTag::Shape(shape) => shape.to_bez_path().map(|bez| bez.bounding_box()),
@@ -413,8 +365,7 @@ fn local_bounds(node: &SvgNode) -> Option<kurbo::Rect> {
     bounds
 }
 
-/// A child's `local_bounds` mapped into its parent's coordinate space
-/// (nested-viewport mapping first, then the child's transforms).
+/// A child's `local_bounds` mapped into its parent's coordinate space (nested-viewport mapping first, then the child's transforms).
 fn child_bounds_in_parent(child: &SvgNode) -> Option<kurbo::Rect> {
     let mut bounds = local_bounds(child)?;
     if let Some(viewport) = &child.viewport {
@@ -463,13 +414,7 @@ fn transform_rect(rect: kurbo::Rect, transform: &Transform2D<f32, (), ()>) -> ku
     kurbo::Rect::new(min_x as f64, min_y as f64, max_x as f64, max_y as f64)
 }
 
-/// The hit area of a text run: the union of its per-glyph advance boxes
-/// (glyph x/advance × the font's ascent/descent around the baseline).
-///
-/// Using per-glyph boxes (rather than one box from origin to total advance)
-/// keeps `<textPath>` runs, which follow a curve, hittable along their actual
-/// placement. The run's baseline origin and `text-anchor` alignment mirror the
-/// renderer's glyph placement.
+/// The hit area of a text run: the union of its per-glyph advance boxes (glyph x/advance × the font's ascent/descent around the baseline).
 fn text_hit_box(span: &TextSpan) -> Option<kurbo::Rect> {
     let font_size = if span.font_size > 0.0 {
         span.font_size
@@ -481,8 +426,7 @@ fn text_hit_box(span: &TextSpan) -> Option<kurbo::Rect> {
         span.total_advance();
     let base_x = span.origin_x() + span.advance_offset + anchor_offset;
     let base_y = span.origin_y();
-    // Ascent/descent approximation: 0.85em above and 0.15em below the baseline
-    // (matches the browser's default text box height for common fonts).
+    // Ascent/descent approximation: 0.85em above and 0.15em below the baseline (matches the browser's default text box height for common fonts).
     let ascent = font_size * 0.85;
     let descent = font_size * 0.15;
 
@@ -515,9 +459,7 @@ fn text_hit_box(span: &TextSpan) -> Option<kurbo::Rect> {
 }
 
 
-/// Whether `local` survives the node's `clip-path` (URL reference or CSS basic
-/// shape). An empty or missing clip geometry clips everything away, matching
-/// the renderer.
+/// Whether `local` survives the node's `clip-path` (URL reference or CSS basic shape).
 fn clip_allows(
     node: &SvgNode,
     local: Point2D<f32, ()>,
@@ -572,8 +514,7 @@ fn clip_def_contains(
     let mut has_geometry = false;
     let mut hit = false;
     clip_def.root.for_each_effect_leaf(&mut |leaf, style| {
-        // `clip-rule` is inherited: the `<clipPath>` element's rule is the
-        // default, and a leaf's own `evenodd` overrides it.
+        // `clip-rule` is inherited: the `<clipPath>` element's rule is the default, and a leaf's own `evenodd` overrides it.
         let rule = if style.clip_rule == FillRule::EvenOdd {
             FillRule::EvenOdd
         } else {
@@ -699,8 +640,7 @@ mod tests {
 
     #[test]
     fn stroke_only_circle_hits_on_the_ring_not_the_center() {
-        // Circle centred at (50, 50) with radius 40 and a 10-unit stroke: the
-        // painted ring spans radii 35..45.
+        // Circle centred at (50, 50) with radius 40 and a 10-unit stroke: the painted ring spans radii 35..45.
         let shape = Shape::Circle(Circle {
             cx: Length::new(50.0),
             cy: Length::new(50.0),
@@ -921,8 +861,7 @@ mod tests {
 
     #[test]
     fn filled_polyline_uses_its_implicitly_closed_area() {
-        // An open polyline is filled as if closed (SVG), so the interior of the
-        // implied triangle is a hit target.
+        // An open polyline is filled as if closed (SVG), so the interior of the implied triangle is a hit target.
         let shape = Shape::Polyline(Polyline {
             points: vec![
                 Point::new(0.0, 50.0),
@@ -935,8 +874,7 @@ mod tests {
         assert_eq!(hit(&n, 50.0, 40.0), HIT, "inside the implied closure");
     }
 
-    /// A square with a square hole, both contours wound the same direction:
-    /// `nonzero` fills the hole, `evenodd` leaves it empty.
+    /// A square with a square hole, both contours wound the same direction: `nonzero` fills the hole, `evenodd` leaves it empty.
     fn square_with_hole() -> Shape {
         let square = |x0: f32, y0: f32, x1: f32, y1: f32| {
             [

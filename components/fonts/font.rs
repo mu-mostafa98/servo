@@ -171,15 +171,6 @@ pub trait PlatformFontMethods: Sized {
     fn typographic_bounds(&self, _: GlyphId) -> Rect<f32>;
 
     /// Return the flattened outline of a glyph as a list of closed contours.
-    ///
-    /// Each contour is a list of points in font-size-scaled pixels, in SVG
-    /// user-space orientation (y-down), relative to the glyph's baseline
-    /// origin (`x = 0` at the pen position, `y = 0` on the baseline): points
-    /// above the baseline have negative `y`. Contours are closed, i.e. the
-    /// first point is repeated as the last point.
-    ///
-    /// Returns `None` when the platform cannot provide outlines (or the glyph
-    /// has no outline, e.g. spaces, bitmap/color glyphs).
     fn glyph_outline(
         &self,
         _glyph_id: GlyphId,
@@ -448,9 +439,7 @@ impl Font {
             .or_insert_with(|| font_context.create_font_instance_key(self, painter_id))
     }
 
-    /// Return the flattened outline of a glyph, scaled to `font_size_px` CSS
-    /// pixels, in SVG user-space orientation. See
-    /// [`PlatformFontMethods::glyph_outline`] for the coordinate convention.
+    /// Return the flattened outline of a glyph, scaled to `font_size_px` CSS pixels, in SVG user-space orientation.
     pub fn glyph_outline(
         &self,
         glyph_id: GlyphId,

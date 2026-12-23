@@ -491,9 +491,6 @@ impl SvgRasterizationTaskStore {
 }
 
 /// Upper bound on the total bytes cached in [`ImageCacheStore::raw_pixel_keys`].
-/// Once exceeded, the least-recently-used entries are evicted and their
-/// WebRender images deleted. 64 MiB of RGBA8 raw pixels keeps the cache bounded
-/// while leaving room for typical SVG filter/mask/clip raster output.
 const RAW_PIXEL_CACHE_BYTES_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// ## Image cache implementation.
@@ -522,17 +519,13 @@ struct ImageCacheStore {
     #[conditional_malloc_size_of]
     broken_image_icon_image: OnceCell<Option<Arc<RasterImage>>>,
 
-    /// Raw-pixel images uploaded directly (e.g. CPU-rasterized SVG paths),
-    /// keyed by content hash. Values pair the WebRender image key with the byte
-    /// size of the uploaded RGBA buffer, so the cache can be bounded.
+    /// Raw-pixel images uploaded directly (e.g.
     raw_pixel_keys: FxHashMap<u64, (WebRenderImageKey, u64)>,
 
     /// Total bytes currently cached in `raw_pixel_keys`.
     raw_pixel_bytes: u64,
 
-    /// LRU order of `raw_pixel_keys`: the front is least-recently-used and the
-    /// back is most-recently-used. Entries are evicted from the front once
-    /// `raw_pixel_bytes` exceeds [`RAW_PIXEL_CACHE_BYTES_LIMIT`].
+    /// LRU order of `raw_pixel_keys`: the front is least-recently-used and the back is most-recently-used.
     raw_pixel_insertion_order: VecDeque<u64>,
 
     /// Cross-process `Paint` API instance.
@@ -1010,10 +1003,7 @@ impl ImageCache for ImageCacheImpl {
             store.raw_pixel_insertion_order.push_back(hash);
         }
 
-        // Bound the cache: evict least-recently-used entries (the front of the
-        // queue) until we're back under the byte limit, deleting their
-        // WebRender images. The `len() > 1` guard keeps the just-inserted entry
-        // even when it alone exceeds the limit.
+        // Bound the cache: evict least-recently-used entries (the front of the queue) until we're back under the byte limit, deleting their WebRender images.
         let mut evicted = Vec::new();
         while store.raw_pixel_bytes > RAW_PIXEL_CACHE_BYTES_LIMIT &&
             store.raw_pixel_insertion_order.len() > 1

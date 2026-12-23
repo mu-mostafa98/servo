@@ -120,13 +120,7 @@ impl VirtualMethods for SVGElement {
             }
         }
 
-        // The SVG engine rebuilds the render tree from the DOM on every reflow
-        // of the root `<svg>` (see `build_svg_tree`). Any attribute change on a
-        // descendant must dirty the node so the nearest `<svg>` ancestor is
-        // reflowed and re-reads its fresh subtree. `NodeDamage::Other` produces
-        // `RebuildAncestor` damage, which walks up to the `<svg>` replaced
-        // element and rebuilds it — the same mechanism `SVGSVGElement` already
-        // uses for its own attributes and child insertions.
+        // The SVG engine rebuilds the render tree from the DOM on every reflow of the root `<svg>` (see `build_svg_tree`).
         self.upcast::<Node>()
             .dirty(cx.no_gc(), NodeDamage::Other);
     }
@@ -203,10 +197,7 @@ impl SVGElementMethods<crate::DomTypeHolder> for SVGElement {
             if element.is::<SVGSVGElement>() {
                 return Some(DomRoot::downcast(element).unwrap());
             }
-            // A `foreignObject` starts a new, foreign document fragment, so an
-            // `<svg>` inside it is the outermost `svg` element of its own
-            // fragment: the owner-svg search must not cross this boundary.
-            // <https://w3c.github.io/svgwg/svg2-draft/types.html#__svg__SVGElement__ownerSVGElement>
+            // A `foreignObject` starts a new, foreign document fragment, so an `<svg>` inside it is the outermost `svg` element of its own fragment: the owner-svg ...
             if element.namespace() == &ns!(svg) &&
                 element.local_name() == &local_name!("foreignObject")
             {
@@ -368,10 +359,7 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
             push,
         );
 
-        // Font presentation attributes (SVG spec §10.10). These are required so
-        // that `<text>` and `<tspan>` `font-size`/`font-family`/`font-style`/
-        // `font-weight` attributes reach the computed `font` used by the SVG
-        // engine's text shaper. Without this, every span uses the default font.
+        // Font presentation attributes (SVG spec §10.10).
         self.parse_svg_attribute(
             &parser_context,
             "font-size",
@@ -396,10 +384,7 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
             longhands::font_weight::parse_declared,
             push,
         );
-        // `letter-spacing` (§10.10) is likewise read from the computed
-        // `inherited_text` style by the SVG text shaper, so synthesize the
-        // presentation attribute into the cascade. Unitless values (e.g. "2")
-        // are accepted as pixels via `ALLOW_UNITLESS_LENGTH` above.
+        // `letter-spacing` (§10.10) is likewise read from the computed `inherited_text` style by the SVG text shaper, so synthesize the presentation attribute ...
         self.parse_svg_attribute(
             &parser_context,
             "letter-spacing",
@@ -407,10 +392,7 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
             push,
         );
 
-        // Text anchoring (§11.6): `text-anchor` is read by the SVG text builder
-        // from the computed `inherited_svg` value, so the presentation attribute
-        // must reach the cascade as a presentational hint (otherwise only the
-        // raw attribute — never CSS `style="text-anchor: …"` — would be seen).
+        // Text anchoring (§11.6): `text-anchor` is read by the SVG text builder from the computed `inherited_svg` value, so the presentation attribute must ...
         self.parse_svg_attribute(
             &parser_context,
             "text-anchor",
@@ -565,10 +547,7 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
                 push,
             );
         }
-        // <text>/<tspan>: x/y attributes are per-character lists, but the CSS
-        // x/y longhand is single-valued. Fold only the first value so
-        // CSS/WAAPI can animate the line origin; the remaining list positions
-        // are read directly by the SVG text builder.
+        // <text>/<tspan>: x/y attributes are per-character lists, but the CSS x/y longhand is single-valued.
         if element.downcast::<SVGTextElement>().is_some() ||
             element.downcast::<SVGTSpanElement>().is_some()
         {
@@ -588,14 +567,7 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
                         push(property);
                     }
                 } else {
-                    // Parse the raw path data directly instead of wrapping it in
-                    // `path("...")`: SVG path error handling parses until the first
-                    // error and keeps every command parsed before it, so e.g.
-                    // d="M40 70 L 320 70 L garbage" still renders its valid prefix
-                    // (matching Chrome). The strict CSS `path()` parser drops the
-                    // whole attribute instead. An empty partial (the error precedes
-                    // any valid command, e.g. d="banana") pushes no declaration, so
-                    // the element is not rendered.
+                    // Parse the raw path data directly instead of wrapping it in `path("...")`: SVG path error handling parses until the first error and keeps every ...
                     let (path, _ok) = specified::SVGPathData::parse_bytes(value.as_bytes());
                     if !path.commands().is_empty() {
                         push(PropertyDeclaration::D(specified::DProperty::Path(path)));
@@ -628,9 +600,7 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
         }
     }
 
-    /// Like [`Self::parse_svg_attribute`], but parses only the first component
-    /// of the attribute value and drops any trailing tokens. Used for list
-    /// attributes (`x`/`y` on text) whose CSS longhand is single-valued.
+    /// Like [`Self::parse_svg_attribute`], but parses only the first component of the attribute value and drops any trailing tokens.
     fn parse_svg_attribute_first<F>(
         self,
         parser_context: &ParserContext,

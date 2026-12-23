@@ -3,10 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Paint server and color parsing from SVG attribute strings.
-//!
-//! These are build-time converters from DOM attribute text into the engine's
-//! [`servo_svg::style::paint_servers::PaintServer`] type, so they live in layout
-//! (not the engine's `model`), which never parses attribute strings itself.
 
 use servo_svg::style::paint_servers::PaintServer;
 use servo_svg::style::{PaintOperation, PaintOrder};
@@ -14,10 +10,6 @@ use servo_svg::units::Id;
 use svgtypes::Color as SvgColor;
 
 /// Parse a CSS/SVG color value into an [`svgtypes::Color`].
-///
-/// Returns `None` for `none` (no paint), `transparent`, and unparseable values.
-/// The `currentColor` keyword is **not** handled here — callers that support it
-/// must resolve it first (see [`parse_css_color_or_current`]).
 pub(crate) fn parse_css_color(val: &str) -> Option<SvgColor> {
     let val = val.trim();
     if val.eq_ignore_ascii_case("none") || val.eq_ignore_ascii_case("transparent") {
@@ -27,22 +19,6 @@ pub(crate) fn parse_css_color(val: &str) -> Option<SvgColor> {
 }
 
 /// Try to parse a paint server value from an attribute string.
-///
-/// Supports the SVG 2 `<paint>` grammar:
-/// `none | <color> | <url> [none | <color>]? | context-fill | context-stroke`.
-///
-/// - `"red"`, `"#ff0000"` → [`PaintServer::Solid`].
-/// - `"currentColor"` → [`PaintServer::Solid`] with `current_color`.
-/// - `"url(#myGrad)"` → [`PaintServer::Ref`] with no fallback.
-/// - `"url(#myGrad) red"` → [`PaintServer::Ref`] with a red fallback.
-/// - `"context-fill"` / `"context-stroke"` → the corresponding keyword.
-///
-/// URL references yield a transient [`PaintServer::Ref`], which is resolved
-/// to a typed handle (or its fallback color) later by the build layer's
-/// reference-resolution pass.
-///
-/// `current_color` is the element's computed `color`, used to resolve the
-/// `currentColor` keyword — both standalone and as a `url(…)` fallback.
 pub(crate) fn parse_paint_server(val: &str, current_color: &SvgColor) -> Option<PaintServer> {
     let val = val.trim();
     if val.eq_ignore_ascii_case("context-fill") {
@@ -80,11 +56,6 @@ pub(crate) fn parse_paint_server(val: &str, current_color: &SvgColor) -> Option<
 }
 
 /// Resolve a `<color>` string that may be the `currentColor` keyword.
-///
-/// `currentColor` resolves to `current_color` (the element's computed `color`,
-/// supplied by the caller); any other value is delegated to [`parse_css_color`].
-/// Shared with the gradient `<stop>` parser, which resolves `stop-color`
-/// against each `<stop>` element's own computed `color`.
 pub(crate) fn parse_css_color_or_current(val: &str, current_color: &SvgColor) -> Option<SvgColor> {
     if val.trim().eq_ignore_ascii_case("currentColor") {
         return Some(*current_color);
@@ -93,9 +64,6 @@ pub(crate) fn parse_css_color_or_current(val: &str, current_color: &SvgColor) ->
 }
 
 /// Parse a `paint-order` value into an ordered triple of painting operations.
-///
-/// SVG 2 grammar: `normal | [fill || stroke || markers]`.  Omitted operations
-/// are appended in the default order (fill, stroke, markers).
 pub(crate) fn parse_paint_order(val: &str) -> Option<PaintOrder> {
     let val = val.trim();
     if val.eq_ignore_ascii_case("normal") {
@@ -130,11 +98,7 @@ pub(crate) fn parse_paint_order(val: &str) -> Option<PaintOrder> {
     })
 }
 
-/// Parse a CSS color string (named, hex, `rgb()`/`rgba()`) into `(r, g, b, a)`
-/// float components in `[0, 1]`.
-///
-/// Used by filter primitives (`flood-color`), which store colors as raw floats.
-/// Falls back to opaque black when the value is absent, `none`, or unparseable.
+/// Parse a CSS color string (named, hex, `rgb()`/`rgba()`) into `(r, g, b, a)` float components in `[0, 1]`.
 pub(crate) fn parse_color_rgba(input: &str) -> (f32, f32, f32, f32) {
     match parse_css_color(input) {
         Some(c) => (

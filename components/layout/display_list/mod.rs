@@ -73,8 +73,7 @@ use crate::replaced::NaturalSizes;
 use crate::raster_cache::RasterCacheImpl;
 use crate::style_ext::{BorderStyleColor, ComputedValuesExt};
 
-/// Adapts the layout image cache to [`servo_svg::RasterImageUploader`] so the
-/// SVG engine can upload CPU-rasterized pixels inline, in document order.
+/// Adapts the layout image cache to [`servo_svg::RasterImageUploader`] so the SVG engine can upload CPU-rasterized pixels inline, in document order.
 struct ImageCacheUploader(Arc<dyn ImageCache>);
 
 impl servo_svg::RasterImageUploader for ImageCacheUploader {
@@ -149,8 +148,7 @@ pub(crate) struct DisplayListBuilder<'a> {
     /// An [`ImageResolver`] to use during display list construction.
     image_resolver: Arc<ImageResolver>,
 
-    /// Cache of CPU-rasterized SVG shape pixels, so unchanged shapes are not
-    /// re-rasterized on every display-list build.
+    /// Cache of CPU-rasterized SVG shape pixels, so unchanged shapes are not re-rasterized on every display-list build.
     raster_cache: Arc<RasterCacheImpl>,
 
     /// The device pixel ratio used for this `Document`'s display list.
@@ -1014,8 +1012,7 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
         }
 
         if fragment.selected.load(Ordering::Relaxed) {
-            // If there is no selected style, just fall back to using the unfocused selection color,
-            // which is strictly better than not drawing a selection highlight.
+            // If there is no selected style, just fall back to using the unfocused selection color, which is strictly better than not drawing a selection highlight.
             let selected_style = fragment.selected_style.borrow();
             let mut background_color =
                 if self.frame_focused && !ServoArc::ptr_eq(&*selected_style, &*style) {
@@ -1048,8 +1045,7 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
             return;
         }
 
-        // A `None` tree means tree construction failed; the element still occupies
-        // its laid-out box but paints nothing.
+        // A `None` tree means tree construction failed; the element still occupies its laid-out box but paints nothing.
         let Some(svg_tree) = fragment.tree.as_ref() else {
             return;
         };
@@ -1070,14 +1066,9 @@ impl PaintTraversalHandler for DisplayListBuilder<'_> {
         let clip_chain_id = self.clip_chain_id(state.clip_id);
         let origin = rect.min;
         let size = rect.size();
-        // Upload CPU-rasterized pixels inline (in document order) through the
-        // layout image cache. Rasters carry no spatial id — their geometry is
-        // baked to absolute space — so the sink pushes them with the *outer*
-        // SVG element's spatial/clip ids, the fragment clip rect, and the
-        // style's primitive flags (mirroring `common_properties`).
+        // Upload CPU-rasterized pixels inline (in document order) through the layout image cache.
         let uploader = ImageCacheUploader(self.image_resolver.image_cache.clone());
-        // Clone the handle so the sink's borrow does not conflict with the
-        // mutable borrow of `self.wr()` below.
+        // Clone the handle so the sink's borrow does not conflict with the mutable borrow of `self.wr()` below.
         let raster_cache = self.raster_cache.clone();
         let sink = servo_svg::RasterSink {
             uploader: &uploader,

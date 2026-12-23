@@ -3,12 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Pure geometry primitives for the SVG data model.
-//!
-//! Paths spec: <https://www.w3.org/TR/SVG2/paths.html>
-//!
-//! Kept free of any external geometry library (`kurbo`, `webrender`, …): the
-//! layout layer produces these from parsed attribute values, and the render
-//! layer converts them into [`kurbo::BezPath`] for rasterization.
 
 use malloc_size_of_derive::MallocSizeOf;
 
@@ -26,8 +20,7 @@ impl Point {
     }
 }
 
-/// A single SVG path command, with all coordinates already resolved to
-/// absolute user space.
+/// A single SVG path command, with all coordinates already resolved to absolute user space.
 #[derive(Debug, Clone, Copy, PartialEq, MallocSizeOf)]
 pub enum PathCommand {
     MoveTo(Point),
@@ -37,8 +30,7 @@ pub enum PathCommand {
     Close,
 }
 
-/// A parsed SVG path (`d` attribute), stored as a flat list of
-/// [`PathCommand`]s.
+/// A parsed SVG path (`d` attribute), stored as a flat list of [`PathCommand`]s.
 #[derive(Debug, Clone, PartialEq, MallocSizeOf)]
 pub struct PathData {
     pub commands: Vec<PathCommand>,

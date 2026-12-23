@@ -3,10 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG render tree traversal.
-//!
-//! Walks the [`SvgTree`] recursively, applying transforms, clip-paths,
-//! masks, and filters at each node, then dispatching to shape/text/image
-//! renderers that emit WebRender display list commands.
 
 use std::rc::Rc;
 
@@ -36,10 +32,6 @@ use crate::render::renderer::{
 
 
 /// Render an entire SVG tree into a WebRender display list.
-///
-/// 1. Set up the SVG viewport clip (unless `overflow: visible`).
-/// 2. Push a viewBox reference frame (if a viewBox is defined).
-/// 3. Walk the tree starting from the root node.
 pub fn render_svg_tree(
     tree: &SvgTree,
     svg_origin: &LayoutPoint,
@@ -57,20 +49,12 @@ pub fn render_svg_tree(
         push_viewbox_frame(tree, svg_origin, svg_size, spatial_id, wr);
 
     let viewbox_scale = viewbox.as_ref().map(|v| (v.sx, v.sy)).unwrap_or((1.0, 1.0));
-    // Fold the root viewBox translation into the raster offset up front. The
-    // scale is applied during rasterization (via `viewbox_scale`), and the
-    // document-space `svg_origin` is added back when the rasters are finalized
-    // below. Keeping the full translation in `raster_offset` also lets the
-    // traversal detect a non-identity viewBox (to rasterize native shapes).
+    // Fold the root viewBox translation into the raster offset up front.
     let root_raster_offset = viewbox
         .as_ref()
         .map(|v| LayoutPoint::new(v.ox - v.min_x * v.sx, v.oy - v.min_y * v.sy))
         .unwrap_or(LayoutPoint::zero());
-    // The root viewport clips its content to `svg_size` (unless overflow is
-    // visible). Native primitives are clipped by `svg_clip_chain` at composite
-    // time, but CPU-rasterized shapes are sized from their own bounding box —
-    // they need the same rect as `clip_rect` so off-screen geometry (huge
-    // coordinates / stroke widths) can't size an enormous pixmap.
+    // The root viewport clips its content to `svg_size` (unless overflow is visible).
     let root_clip = if tree.viewport.overflow_visible {
         None
     } else {
@@ -113,7 +97,6 @@ struct ViewboxTransform {
 
 
 /// Build a clip chain that confines rendering to the SVG viewport bounds.
-/// Skipped when the SVG element has `overflow: visible`.
 fn build_viewport_clip(
     tree: &SvgTree,
     svg_origin: &LayoutPoint,
@@ -131,7 +114,6 @@ fn build_viewport_clip(
 }
 
 /// Push a reference frame that implements the viewBox → viewport transform.
-/// Returns `(new_origin, new_spatial_id, should_pop, viewbox_transform)`.
 fn push_viewbox_frame(
     tree: &SvgTree,
     svg_origin: &LayoutPoint,
@@ -188,28 +170,17 @@ struct EffectParams<'a> {
     filter_ops: &'a Option<FilterOps>,
 }
 
-/// A resolved mask: either a CPU-rasterized luminance/alpha pixmap (real mask
-/// semantics — see [`crate::render::effects::mask`]) or a set of geometric clips (the
-/// legacy approximation, kept for `objectBoundingBox` masks and non-rasterizable
-/// content such as text-only masks).
+/// A resolved mask: either a CPU-rasterized luminance/alpha pixmap (real mask semantics — see [`crate::render::effects::mask`]) or a set of geometric ...
 #[derive(Clone)]
 enum ResolvedMask {
     Raster(Rc<MaskRaster>),
     Clips(Vec<MaskClip>),
-    /// The mask reference resolves but has no renderable content: an empty mask
-    /// is all-transparent, so the masked element is hidden entirely.
+    /// The mask reference resolves but has no renderable content: an empty mask is all-transparent, so the masked element is hidden entirely.
     Empty,
 }
 
 
 /// Render a single node and recurse into its children.
-///
-/// For each node:
-/// 1. Skip if `display: none`.
-/// 2. Apply SVG transforms (translate, scale, rotate, …).
-/// 3. Resolve and apply clip-path, mask, and filter effects.
-/// 4. Render the shape/text/image.
-/// 5. Recurse into children with the updated clip chain.
 fn render_node(
     node: &SvgNode,
     svg_origin: &LayoutPoint,
@@ -235,26 +206,16 @@ fn render_node(
     let (mut cur_origin, mut cur_spatial_id, mut pushed_count, accumulated_scale) =
         apply_node_transforms(node, svg_origin, spatial_id, parent_scale, wr);
 
-    // Fold the node's own transform into the raster-space affine so the
-    // CPU-rasterized path can apply it (it bypasses the reference frame).
-    // `a.then(b) == b * a`, so compose as `node_xform * node_matrix`.
+    // Fold the node's own transform into the raster-space affine so the CPU-rasterized path can apply it (it bypasses the reference frame).
     node_xform = transform::compute_transform_matrix(&node.transforms).then(&node_xform);
 
-    // Step 2 — Establish a nested viewport for nested `<svg>` elements. When a
-    // viewBox is present, push the viewBox → viewport reference frame (native
-    // shapes) and fold its translation into `raster_offset` (CPU-rasterized
-    // shapes, which bypass reference frames).
+    // Step 2 — Establish a nested viewport for nested `<svg>` elements.
     let mut cur_clip_chain = clip_chain_id;
     let mut cur_viewbox_scale = viewbox_scale;
     if let Some(vp) = &node.viewport {
         let vp_origin = LayoutPoint::new(cur_origin.x + vp.x.get(), cur_origin.y + vp.y.get());
 
-        // Sub-viewport clip: a nested `<svg>` clips its content to its own
-        // viewport (unless `overflow: visible`). It is enforced two ways so
-        // both rendering paths respect it:
-        //  - `clip_rect` (raster space) crops the CPU-rasterized pixmap;
-        //  - a WebRender clip chain (parent spatial node) clips the native
-        //    primitives to the same viewport rect.
+        // Sub-viewport clip: a nested `<svg>` clips its content to its own viewport (unless `overflow: visible`).
         if !vp.viewport.overflow_visible {
             let clip_origin = LayoutPoint::new(
                 raster_offset.x + cur_viewbox_scale.0 * vp.x.get(),
@@ -272,9 +233,7 @@ fn render_node(
                 None => Some(sub_clip),
             };
 
-            // Native clip chain: confine rendering to the viewport rect in the
-            // parent spatial node (before the viewBox reference frame is pushed
-            // below), mirroring how the root viewport clip is built.
+            // Native clip chain: confine rendering to the viewport rect in the parent spatial node (before the viewBox reference frame is pushed below), mirroring ...
             let vp_bounds = LayoutRect::from_origin_and_size(
                 vp_origin,
                 LayoutSize::new(vp.viewport.width.get(), vp.viewport.height.get()),
@@ -283,9 +242,7 @@ fn render_node(
             cur_clip_chain = wr.define_clip_chain(clip_chain_option(cur_clip_chain), [vp_clip_id]);
         }
 
-        // Resolve the viewBox → viewport mapping, or the identity when the
-        // nested `<svg>` has no `viewBox`. Either way the nested viewport's
-        // `x`/`y` must translate its content into the parent coordinate system.
+        // Resolve the viewBox → viewport mapping, or the identity when the nested `<svg>` has no `viewBox`.
         let (sx, sy, ox, oy, min_x, min_y) = match vp.viewport.view_box.as_ref() {
             Some(vb) => {
                 let (sx, sy, ox, oy) = compute_viewbox_transform(
@@ -300,9 +257,7 @@ fn render_node(
             None => (1.0, 1.0, 0.0, 0.0, 0.0, 0.0),
         };
 
-        // Translation that maps nested user space → parent space:
-        //   p -> scale(p - min) + offset, then + (x, y)
-        //   = scale*p + (x + offset - scale*min)
+        // Translation that maps nested user space → parent space: p -> scale(p - min) + offset, then + (x, y) = scale*p + (x + offset - scale*min)
         let tx = vp.x.get() + ox - min_x * sx;
         let ty = vp.y.get() + oy - min_y * sy;
         raster_offset = LayoutPoint::new(
@@ -350,43 +305,14 @@ fn render_node(
         defs,
     );
 
-    // Combine ancestor clip-path geometry (from enclosing groups) with this
-    // node's own. Native shapes get the equivalent through the accumulated
-    // `clip_chain`; `complex_clips` is the vello-raster fallback for shapes
-    // that bypass the native clip chain (paths/polygons/polylines), so it must
-    // be threaded to every descendant.
+    // Combine ancestor clip-path geometry (from enclosing groups) with this node's own.
     let mut complex_clips = inherited_complex_clips.to_vec();
     complex_clips.extend(own_complex_clips);
 
-    // Group opacity accumulates multiplicatively down the tree: each element's
-    // own `opacity` composes with every ancestor group's. When a container can
-    // be flattened, its subtree is composited offscreen and the container's own
-    // opacity is applied to the finished composite once (a group compositing
-    // operation — see `rasterize_opacity_group`); only the leftover accumulated
-    // ancestor opacity is threaded down to the leaves. Leaves that can't be
-    // grouped (or whose group isn't flat) bake the combined value into their
-    // paint alpha (vello rasters carry it into their pixels). This avoids a
-    // stacking-context opacity filter, which cannot reach CPU-rasterized
-    // images (they are pushed with the outer SVG spatial id).
+    // Group opacity accumulates multiplicatively down the tree: each element's own `opacity` composes with every ancestor group's.
     let effective_opacity = group_opacity * node.style.opacity.get();
 
     // Step 4 — Render the element.
-    //
-    // A container that owns a raster mask is composited as a group: its subtree
-    // is rendered into one offscreen pixmap and masked once, so overlapping
-    // children are not double-masked (masking each leaf independently and then
-    // source-over compositing them lets the background bleed through). This only
-    // applies when the subtree is flat (no nested viewports/effects; child
-    // transforms are composed per-leaf), the group itself has no filter or
-    // clip-path, and every leaf paint is solid/gradient — otherwise we fall back
-    // to the per-leaf masking path.
-    //
-    // The same offscreen compositing handles a container's own `opacity`:
-    // children composite among themselves at full strength, then the finished
-    // group is faded once. Folding the group opacity into each leaf's paint
-    // instead lets overlapping children over-composite (a 50%-opaque group with
-    // two overlapping opaque children shows a darker overlap than one uniform
-    // 50% fade). Containers that own a mask keep the masked-group path below.
     let group_composited = match &mask {
         Some(ResolvedMask::Raster(raster))
             if matches!(node.tag, SvgTag::Container(_))
@@ -457,10 +383,7 @@ fn render_node(
             defs,
         );
 
-        // Step 5 — Recurse into children. A container's filter applies to the
-        // whole rendered subtree, so wrap the recursion in a filter stacking
-        // context (shapes and leaves push their own filter around `emit_element`
-        // above).
+        // Step 5 — Recurse into children.
         let container_filter_pushed = if matches!(node.tag, SvgTag::Container(_)) {
             push_filter_context(&filter_ops, cur_spatial_id, clip_chain, wr)
         } else {
@@ -549,12 +472,6 @@ fn resolve_node_effects(
 }
 
 /// Resolve a node's `mask` reference into a [`ResolvedMask`].
-///
-/// `maskContentUnits="userSpaceOnUse"` masks are CPU-rasterized into a
-/// luminance/alpha pixmap (real mask semantics). `objectBoundingBox` masks and
-/// content that can't be rasterized (e.g. text-only masks) keep the legacy
-/// geometric-clip approximation. A node with no mask of its own inherits the
-/// enclosing group's mask.
 #[allow(clippy::too_many_arguments)]
 fn resolve_node_mask(
     node: &SvgNode,
@@ -578,9 +495,7 @@ fn resolve_node_mask(
         return inherited_mask.cloned();
     };
 
-    // Real luminance/alpha masking works for both unit systems: the masked
-    // element's bounding box is resolved once and passed to the rasterizer so
-    // `objectBoundingBox` content is scaled correctly.
+    // Real luminance/alpha masking works for both unit systems: the masked element's bounding box is resolved once and passed to the rasterizer so ...
     let element_bbox = node_local_bounds(node);
     if let Some(raster) = rasterize_mask(
         mask_def,
@@ -595,23 +510,18 @@ fn resolve_node_mask(
     }
 
     // Fall back to geometric clips only for non-rasterizable mask content (e.g.
-    // a text-only mask, which has no shape leaves to rasterize).
     if let Some(clips) =
         build_mask_clips(node, cur_origin, cur_spatial_id, parent_clip_chain, wr, defs)
     {
         return Some(ResolvedMask::Clips(clips));
     }
 
-    // The mask reference resolves but has no content: an empty mask is
-    // all-transparent, so the element is hidden entirely (matching Chrome).
+    // The mask reference resolves but has no content: an empty mask is all-transparent, so the element is hidden entirely (matching Chrome).
     Some(ResolvedMask::Empty)
 }
 
 
 /// Apply all [`TransformOp`]s on a node, pushing WebRender reference frames.
-///
-/// Returns the new origin, spatial ID, number of pushed frames (for later popping),
-/// and the accumulated scale (for `vector-effect: non-scaling-stroke`).
 fn apply_node_transforms(
     node: &SvgNode,
     svg_origin: &LayoutPoint,
@@ -654,8 +564,7 @@ fn emit_element(
     sink: &RasterSink,
     defs: Defs<'_>,
 ) {
-    // An empty mask hides the element entirely (a mask with no content is
-    // all-transparent), so draw nothing — matching Chrome.
+    // An empty mask hides the element entirely (a mask with no content is all-transparent), so draw nothing — matching Chrome.
     if matches!(params.mask, Some(ResolvedMask::Empty)) {
         return;
     }
@@ -740,17 +649,12 @@ fn emit_shape(
         return;
     }
 
-    // Fold the accumulated group opacity (this node's own `opacity` × all
-    // ancestor groups) into the style, so every downstream paint — native
-    // primitives, gradient stops, and vello rasters alike — bakes it in.
+    // Fold the accumulated group opacity (this node's own `opacity` × all ancestor groups) into the style, so every downstream paint — native primitives ...
     style.opacity = Opacity::new(opacity);
 
     let pushed_filter = push_filter_context(params.filter_ops, cur_spatial_id, node_clip_chain, wr);
 
-    // Factor the repeated `draw_shape` call into a closure so the mask fan-out
-    // only varies the clip chain, complex clips, and alpha mask. The closure is
-    // scoped so it releases its mutable borrow of `wr` before the filter context
-    // is popped below.
+    // Factor the repeated `draw_shape` call into a closure so the mask fan-out only varies the clip chain, complex clips, and alpha mask.
     {
         let mut draw = |clip_chain: ClipChainId,
                         complex_clips: &[ComplexClip],
@@ -777,14 +681,12 @@ fn emit_shape(
 
         match &params.mask {
             Some(ResolvedMask::Raster(raster)) => {
-                // Real luminance/alpha mask: force CPU rasterization and multiply
-                // the content's alpha by the mask value.
+                // Real luminance/alpha mask: force CPU rasterization and multiply the content's alpha by the mask value.
                 draw(node_clip_chain, params.complex_clips, Some(raster.as_ref()));
             },
             Some(ResolvedMask::Clips(clips)) => {
                 for mask_clip in clips {
-                    // Each mask pass inherits the node's clip-path geometry plus
-                    // the mask shape's own complex clip (if any).
+                    // Each mask pass inherits the node's clip-path geometry plus the mask shape's own complex clip (if any).
                     let mut combined = params.complex_clips.to_vec();
                     if let Some(c) = &mask_clip.complex {
                         combined.push(c.clone());
@@ -824,44 +726,18 @@ fn draw_shape(
     alpha_mask: Option<&MaskRaster>,
     defs: Defs<'_>,
 ) {
-    // Shapes render through one of two paths: a native path that pushes
-    // WebRender primitives inline (`push_rect`, `push_border`, `push_gradient`),
-    // and a vello_cpu raster path for the cases WebRender can't express
-    // (arbitrary paths/polygons/polylines, dashed rect borders, unsupported
-    // gradients). Native items are emitted in document order, so mixing them
-    // with the inline rasters preserves paint order.
+    // Shapes render through one of two paths: a native path that pushes WebRender primitives inline (`push_rect`, `push_border`, `push_gradient`), and a ...
     let has_paint = style.fill.is_some() || style.stroke.is_some();
-    // Pattern fills/strokes can't be rasterized by vello_cpu (it only handles
-    // solid colors and gradients), so route them through the native renderer,
-    // which tiles the pattern via `fill_rect_with_pattern`.
+    // Pattern fills/strokes can't be rasterized by vello_cpu (it only handles solid colors and gradients), so route them through the native renderer, which ...
     let has_pattern = style_has_pattern(style, defs);
-    // A raster mask must be multiplied into the content's alpha at raster time,
-    // so it forces the vello path (WebRender can't express it as a clip). A
-    // non-native clip (polygon/path, whose only native form is a bounding-rect
-    // approximation) also forces rasterization so vello can apply the exact
-    // clip. Native-expressible clips (circle/rect/rounded-rect) do NOT force
-    // rasterization: native shapes keep using their exact clip chain, and only
-    // rasterized shapes apply the matching `ComplexClip`.
+    // A raster mask must be multiplied into the content's alpha at raster time, so it forces the vello path (WebRender can't express it as a clip).
     let force_raster = alpha_mask.is_some() || complex_clips.iter().any(|clip| !clip.native);
 
-    // Convert the shape to a bez path once and reuse it between the raster pass
-    // and marker placement (both would otherwise re-derive it from `Shape`).
-    // Only the vello raster path computes it eagerly; marker placement falls
-    // back to `shape_vertices`'s own conversion when rasterization was handled
-    // natively, so native shapes never pay for the conversion.
+    // Convert the shape to a bez path once and reuse it between the raster pass and marker placement (both would otherwise re-derive it from `Shape`).
     let mut bez: Option<BezPath> = None;
 
     if has_paint && !has_pattern {
-        // Rect/circle/ellipse whose fill and stroke are both native-eligible
-        // gradients render natively via `emit_native_gradients`. Solid-painted
-        // basic shapes (rect/circle/ellipse/line) also render natively. Only
-        // the remainder — paths, polygons, polylines, dashed rect borders, and
-        // gradients the native renderer can't express — is rasterized by vello.
-        //
-        // Non-native (polygon/path) clips already forced rasterization above, so
-        // reaching the native path means every present clip is native-expressible
-        // and already reflected in `clip_chain_id`; rasterized shapes still carry
-        // the matching `ComplexClip` for vello, while native shapes use the chain.
+        // Rect/circle/ellipse whose fill and stroke are both native-eligible gradients render natively via `emit_native_gradients`.
         let mut handled = false;
         if !force_raster {
             handled = emit_native_gradients(
@@ -876,10 +752,7 @@ fn draw_shape(
                 defs,
             );
             if !handled && is_native_solid_shape(shape, style, defs) {
-                // Solid paint on the four basic shapes renders as native WebRender
-                // primitives in paint order (rect/circle/ellipse → `push_rect` /
-                // `push_border`; line → `stroke_line_segment`), so they stay
-                // correctly ordered against surrounding rasters and native items.
+                // Solid paint on the four basic shapes renders as native WebRender primitives in paint order (rect/circle/ellipse → `push_rect` / `push_border`; line → ...
                 let mut ctx = RenderContext::new(
                     style,
                     *svg_origin,
@@ -900,10 +773,7 @@ fn draw_shape(
         if !handled {
             bez = shape.to_bez_path();
             if let Some(bez) = bez.as_ref() {
-                // The node transform (translate/scale/rotate/…) is applied to the
-                // path inside `rasterize_bez`; `raster_offset` carries only the
-                // viewBox translation, and the document-space origin is added back
-                // when the rasters are finalized in `render_svg_tree`.
+                // The node transform (translate/scale/rotate/…) is applied to the path inside `rasterize_bez`; `raster_offset` carries only the viewBox translation ...
                 let raster_origin = raster_offset;
                 rasterize_bez(
                     bez,
@@ -929,8 +799,7 @@ fn draw_shape(
         }
     }
 
-    // Markers are drawn on top of the shape (paint-order default: fill → stroke
-    // → markers).
+    // Markers are drawn on top of the shape (paint-order default: fill → stroke → markers).
     emit_markers(
         shape,
         bez.as_ref(),
@@ -946,9 +815,7 @@ fn draw_shape(
     );
 
     if !has_paint || has_pattern {
-        // Native path — used for pattern paint servers (which vello_cpu can't
-        // rasterize) and as a no-op fallback for shapes with neither paint nor
-        // a bez path.
+        // Native path — used for pattern paint servers (which vello_cpu can't rasterize) and as a no-op fallback for shapes with neither paint nor a bez path.
         let mut ctx = RenderContext::new(
             style,
             *svg_origin,
@@ -966,11 +833,7 @@ fn draw_shape(
     }
 }
 
-/// For rect/circle/ellipse shapes whose fill and stroke are both native-eligible
-/// gradients, render them inline via the native shape renderer (which pushes
-/// `create_gradient` + `push_gradient` immediately, in paint order). Returns
-/// `true` when the shape was fully handled natively; `false` means the caller
-/// should fall back to vello rasterization.
+/// For rect/circle/ellipse shapes whose fill and stroke are both native-eligible gradients, render them inline via the native shape renderer (which ...
 #[allow(clippy::too_many_arguments)]
 fn emit_native_gradients(
     shape: &crate::model::element::shape::Shape,
@@ -1008,9 +871,7 @@ fn emit_native_gradients(
         defs,
     );
 
-    // Every present paint must be a native-eligible gradient. A solid color or a
-    // dashed stroke forces a vello fallback so paint order and dash handling
-    // stay correct (only fully-native shapes are safe to defer).
+    // Every present paint must be a native-eligible gradient.
     let mut any_gradient = false;
 
     if let Some(fill) = &style.fill {
@@ -1066,8 +927,7 @@ fn emit_native_gradients(
         return false;
     }
 
-    // Render natively; each gradient fill/stroke is pushed inline (in paint
-    // order), so this shape keeps its position relative to surrounding items.
+    // Render natively; each gradient fill/stroke is pushed inline (in paint order), so this shape keeps its position relative to surrounding items.
     shape.render(&mut ctx);
     true
 }
@@ -1090,12 +950,7 @@ fn style_has_pattern(style: &crate::model::style::NodeStyle, defs: Defs<'_>) -> 
     fill_pattern || stroke_pattern
 }
 
-/// Whether the shape's paint (fill and stroke) is fully solid and the shape is
-/// one of the four "basic" shapes the native renderer can express directly:
-/// rect/circle/ellipse via `push_rect`/`push_border`, and line via
-/// `stroke_line_segment`. A dashed stroke on rect/circle/ellipse stays on vello
-/// (the native border can't emit dashes), but line strokes handle dashes
-/// natively.
+/// Whether the shape's paint (fill and stroke) is fully solid and the shape is one of the four "basic" shapes the native renderer can express directly ...
 fn is_native_solid_shape(
     shape: &crate::model::element::shape::Shape,
     style: &crate::model::style::NodeStyle,
@@ -1134,12 +989,7 @@ fn is_native_solid_shape(
             if has_dash {
                 return false;
             }
-            // WebRender's native border renderer snaps a rect's edges and
-            // border widths to whole device pixels. A centred stroke only lands
-            // on the pixel grid when the rect edges and half the stroke width
-            // are integers; otherwise Chrome antialiases the sub-pixel edges
-            // while Servo would render them crisp and shifted. Route those
-            // rects through the antialiased vello raster path instead.
+            // WebRender's native border renderer snaps a rect's edges and border widths to whole device pixels.
             if let Some(stroke) = &style.stroke {
                 let on_grid = |v: f32| (v - v.round()).abs() < 1e-4;
                 let half_width = stroke.width.get() / 2.0;
@@ -1160,9 +1010,7 @@ fn is_native_solid_shape(
 }
 
 
-/// Compute the vertices of a marker-bearing shape (`line`/`polyline`/`polygon`/
-/// `path`), in the shape's local coordinate space. Returns `None` for shapes
-/// that don't carry markers (rect/circle/ellipse).
+/// Compute the vertices of a marker-bearing shape (`line`/`polyline`/`polygon`/ `path`), in the shape's local coordinate space.
 fn shape_vertices(
     shape: &crate::model::element::shape::Shape,
     bez: Option<&BezPath>,
@@ -1171,8 +1019,7 @@ fn shape_vertices(
     match shape {
         Shape::Rect(_) | Shape::Circle(_) | Shape::Ellipse(_) => None,
         _ => {
-            // Shapes rendered natively (e.g. `line` with a solid stroke) never
-            // build a bez path for painting, so convert on demand here.
+            // Shapes rendered natively (e.g.
             let owned;
             let bez = match bez {
                 Some(bez) => bez,
@@ -1250,8 +1097,7 @@ fn emit_markers(
             let (x, y) = vertices[i];
             let (px, py) = vertices[i - 1];
             let (nx, ny) = vertices[i + 1];
-            // A mid marker is oriented along the bisector of the incoming and
-            // outgoing segment directions, not merely the outgoing direction.
+            // A mid marker is oriented along the bisector of the incoming and outgoing segment directions, not merely the outgoing direction.
             let in_angle = tangent_angle_deg(x - px, y - py);
             let out_angle = tangent_angle_deg(nx - x, ny - y);
             let angle = bisecting_angle_deg(in_angle, out_angle).to_radians();
@@ -1340,8 +1186,7 @@ fn emit_marker(
         MarkerOrient::Angle(a) => *a,
     };
 
-    // marker viewBox coords → shape local coords:
-    //   T(vertex) · R(angle) · S(sx,sy) · T(-refX,-refY)
+    // marker viewBox coords → shape local coords: T(vertex) · R(angle) · S(sx,sy) · T(-refX,-refY)
     let marker_local: Transform2D<f32, (), ()> =
         Transform2D::<f32, (), ()>::translation(-def.ref_x, -def.ref_y)
             .then(&Transform2D::<f32, (), ()>::scale(scale_x, scale_y))
@@ -1426,10 +1271,6 @@ fn push_filter_context(
 
 
 /// WebRender's glyph-rasterization limit (`wr_glyph_rasterizer::FONT_SIZE_LIMIT`).
-/// `push_text` rasterizes any glyph whose device font size exceeds this at
-/// 320 px and upscales it, which magnifies the antialiasing into visible
-/// banding. Text larger than this is instead outlined and rasterized via the
-/// vello CPU path, which stays solid at any size.
 const WR_FONT_SIZE_LIMIT: f32 = 320.0;
 
 /// Emit a leaf element (text, image) with filter and mask support.
@@ -1456,26 +1297,13 @@ fn emit_leaf<T: crate::render::renderer::Render>(
 
     let pushed_filter = push_filter_context(params.filter_ops, cur_spatial_id, clip_chain_id, wr);
 
-    // Text is rasterized through its glyph outlines (the vello CPU path) in two
-    // cases:
-    //   1. A raster (luminance/alpha) mask must be multiplied into the
-    //      content's alpha at raster time, the same way `emit_shape` does it
-    //      via `rasterize_bez` — `push_text` cannot do that.
-    //   2. The font size exceeds WebRender's glyph-rasterization limit, where
-    //      `push_text` would rasterize the glyph at 320 px and upscale it,
-    //      banding the antialiasing; outlining and rasterizing it directly
-    //      stays solid at any size.
-    // Images have no CPU-side pixels (they live only as a WebRender
-    // `ImageKey`), so a raster mask on an image cannot be applied and falls
-    // through to unmasked native rendering below.
+    // Text is rasterized through its glyph outlines (the vello CPU path) in two cases: 1.
     let alpha_mask = match &params.mask {
         Some(ResolvedMask::Raster(raster)) => Some(raster.as_ref()),
         _ => None,
     };
     let huge_font = matches!(&node.tag, SvgTag::Text(span) if span.font_size > WR_FONT_SIZE_LIMIT);
-    // `push_text` takes a single color, so a gradient fill cannot be painted
-    // through it. Rasterize the glyph outlines instead, letting the path
-    // pipeline map the gradient over the text's bounding box.
+    // `push_text` takes a single color, so a gradient fill cannot be painted through it.
     let gradient_fill = node
         .style
         .fill
@@ -1483,12 +1311,7 @@ fn emit_leaf<T: crate::render::renderer::Render>(
         .and_then(|fill| fill.paint_server.as_ref())
         .and_then(|paint| defs.resolve_paint_server(paint))
         .is_some_and(|paint| matches!(paint, PaintServer::Gradient(_)));
-    // A stroke on text is rendered by stroking the glyph outline path
-    // (`rasterize_bez`), the same way Chrome/Skia does. This matches a centered
-    // path stroke far better than the per-segment WebRender fallback and also
-    // supports gradient strokes, which `push_text` cannot express. Runs with
-    // per-glyph rotation or horizontal scaling are excluded because
-    // `text_to_bez_path` does not apply those transforms.
+    // A stroke on text is rendered by stroking the glyph outline path (`rasterize_bez`), the same way Chrome/Skia does.
     let stroked_text = node
         .style
         .stroke
@@ -1545,8 +1368,7 @@ fn emit_leaf<T: crate::render::renderer::Render>(
         _ => clip_chain_id,
     };
 
-    // Fold the accumulated group opacity into the leaf's own style (the same
-    // way `emit_shape` does) so text/image paint bakes it into alpha.
+    // Fold the accumulated group opacity into the leaf's own style (the same way `emit_shape` does) so text/image paint bakes it into alpha.
     let mut style = node.style.clone();
     style.opacity = Opacity::new(opacity);
 
@@ -1591,8 +1413,7 @@ fn recurse_children(
     inherited_complex_clips: &[ComplexClip],
     defs: Defs<'_>,
 ) {
-    // <defs> and <symbol> children are only rendered when referenced
-    // via <use>, never directly during tree traversal.
+    // <defs> and <symbol> children are only rendered when referenced via <use>, never directly during tree traversal.
     if matches!(
         &node.tag,
         SvgTag::Container(Container::Defs | Container::Symbol)
@@ -1623,7 +1444,6 @@ fn recurse_children(
 
 
 /// Compute the viewBox → viewport scale and translation.
-/// Returns `(scale_x, scale_y, offset_x, offset_y)`.
 pub(crate) fn compute_viewbox_transform(
     vb_w: f32,
     vb_h: f32,
@@ -1635,8 +1455,6 @@ pub(crate) fn compute_viewbox_transform(
         return (1.0, 1.0, 0.0, 0.0);
     }
     // No `preserveAspectRatio` specified → SVG spec default `xMidYMid meet`.
-    // (Explicit `preserveAspectRatio="none"` is represented as
-    // `Some(AspectRatio { align: AspectAlign::None, .. })`, which is distinct.)
     let ar = ar.copied().unwrap_or_default();
     if matches!(ar.align, AspectAlign::None) {
         return (vp_w / vb_w, vp_h / vb_h, 0.0, 0.0);

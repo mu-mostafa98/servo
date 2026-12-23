@@ -112,10 +112,7 @@ pub(crate) struct TextFragment {
     pub is_empty_for_text_cursor: bool,
 }
 
-/// How an [`ImageFragment`]'s content is painted. An image fragment carries the
-/// WebRender [`ImageKey`] of its uploaded raster/vector image, or `None` while
-/// the image is still loading (or when it is broken), in which case the caller
-/// falls back to [`ImageFragment::showing_broken_image_icon`].
+/// How an [`ImageFragment`]'s content is painted.
 #[derive(MallocSizeOf)]
 pub(crate) struct ImageFragment {
     pub base: BaseFragment,
@@ -137,18 +134,15 @@ pub(crate) struct ImageFragment {
     pub selected: Arc<AtomicBool>,
 }
 
-/// A fragment for an inline `<svg>` element, painted directly from its
-/// servo-svg render tree during display-list construction (see [`crate::svg`]).
+/// A fragment for an inline `<svg>` element, painted directly from its servo-svg render tree during display-list construction (see [`crate::svg`]).
 #[derive(MallocSizeOf)]
 pub(crate) struct SvgFragment {
     pub base: BaseFragment,
     pub style: SharedStyle,
-    /// The style to use for the selection overlay if this [`SvgFragment`] is
-    /// selected.
+    /// The style to use for the selection overlay if this [`SvgFragment`] is selected.
     pub selected_style: SharedStyle,
     pub clip: PhysicalRect<Au>,
-    /// The root render tree, or `None` if tree construction failed (in which
-    /// case the element still occupies its laid-out box but paints nothing).
+    /// The root render tree, or `None` if tree construction failed (in which case the element still occupies its laid-out box but paints nothing).
     #[conditional_malloc_size_of]
     pub tree: Option<Arc<SvgTree>>,
     /// Whether or not this SVG is selected.

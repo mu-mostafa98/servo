@@ -3,17 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Group mask compositing.
-//!
-//! A masked container (`<g mask="…">`, `<use>`, `<symbol>`, …) must composite
-//! its whole subtree source-over *first*, then multiply the single result by
-//! the mask once. Masking each leaf independently and letting WebRender
-//! source-over composite the results double-masks wherever children overlap: a
-//! semi-transparent child drawn over another child lets the one underneath
-//! bleed through, tinting/darkening the foreground color.
-//!
-//! This mirrors [`crate::render::effects::mask::rasterize_mask`]'s two-pass
-//! composite, but composites *content* (solid/gradient paint at full RGBA)
-//! rather than a grayscale mask, then applies the mask to the finished pixmap.
 
 use euclid::Transform2D;
 use kurbo::{BezPath, Rect, Shape as _};
@@ -38,8 +27,7 @@ use crate::render::renderer::path::{
 use crate::render::renderer::transform::compute_transform_matrix;
 use crate::{RasterSink, RasterizedImage};
 
-/// One content leaf of a flattened subtree, ready to composite into a shared
-/// pixmap.
+/// One content leaf of a flattened subtree, ready to composite into a shared pixmap.
 pub(crate) struct GroupLeaf {
     bez: BezPath,
     fill: Option<FillParams>,
@@ -48,21 +36,17 @@ pub(crate) struct GroupLeaf {
     fill_rule: FillRule,
     bbox: Rect,
     color_interpolation: ColorInterpolation,
-    /// The leaf's own accumulated transform (its own transform composed with
-    /// the masked group's and every ancestor's), mapping leaf-local space into
-    /// the same layout space the union bbox and mask raster live in.
+    /// The leaf's own accumulated transform (its own transform composed with the masked group's and every ancestor's), mapping leaf-local space into the ...
     xform: Transform2D<f32, (), ()>,
 }
 
 /// The result of flattening a container's subtree into one offscreen composite.
 enum GroupComposite {
-    /// The subtree is too complex to flatten (nested transforms/viewports/
-    /// effects); the caller falls back to per-leaf traversal.
+    /// The subtree is too complex to flatten (nested transforms/viewports/ effects); the caller falls back to per-leaf traversal.
     NotFlat,
     /// The subtree flattens but has nothing to draw.
     Empty,
-    /// A finished premultiplied RGBA pixmap covering `x`/`y` (layout space,
-    /// relative to the SVG's raster offset) at `w`×`h` device pixels.
+    /// A finished premultiplied RGBA pixmap covering `x`/`y` (layout space, relative to the SVG's raster offset) at `w`×`h` device pixels.
     Ready {
         x: f32,
         y: f32,
@@ -72,14 +56,7 @@ enum GroupComposite {
     },
 }
 
-/// Collect a container's subtree, composite it source-over into one offscreen
-/// premultiplied RGBA pixmap, and return the result.
-///
-/// `leaf_opacity` is threaded into each leaf's own paint (the accumulated
-/// opacity of every *enclosing* group — the container's own opacity, if any,
-/// is applied afterwards to the finished composite, so it must not be baked
-/// into the leaves here). Children composite among themselves at full
-/// strength: overlapping children do not over-composite.
+/// Collect a container's subtree, composite it source-over into one offscreen premultiplied RGBA pixmap, and return the result.
 #[allow(clippy::too_many_arguments)]
 fn composite_group_content(
     group: &SvgNode,
@@ -92,8 +69,6 @@ fn composite_group_content(
     defs: Defs<'_>,
 ) -> GroupComposite {
     // Collect the group's content leaves, accumulating opacity and transform.
-    // Nested transforms are composed into each leaf's own transform; nested
-    // viewports/effects clear `flat`, so the caller can fall back.
     let mut flat = true;
     let mut leaves: Vec<GroupLeaf> = Vec::new();
     for child in &group.children {
@@ -106,19 +81,12 @@ fn composite_group_content(
         return GroupComposite::Empty;
     }
 
-    // First pass: apply each leaf's transform and the viewBox scale to its path
-    // and compute the union bounding box (in the same layout space
-    // `raster_offset` uses). The per-leaf scale (from the leaf transform's
-    // determinant) is used for the stroke inset that expands the layout-space
-    // bounding box.
+    // First pass: apply each leaf's transform and the viewBox scale to its path and compute the union bounding box (in the same layout space ...
     let Some(mut union) = prepare_leaves(&mut leaves, viewbox_scale) else {
         return GroupComposite::Empty;
     };
 
-    // Intersect with an ancestor sub-viewport clip (when present). `union` is in
-    // the node's local space (before `raster_offset`), while `clip_rect` is in
-    // the raster space, so translate the union by `raster_offset` before the
-    // intersection and translate the result back.
+    // Intersect with an ancestor sub-viewport clip (when present).
     if let Some(clip) = clip_rect {
         let rx = raster_offset.x as f64;
         let ry = raster_offset.y as f64;
@@ -193,8 +161,7 @@ fn emit_group_composite(
     );
 }
 
-/// Multiply a premultiplied RGBA pixmap by a single opacity factor, scaling RGB
-/// by the same factor as alpha so the unpremultiplied color is unchanged.
+/// Multiply a premultiplied RGBA pixmap by a single opacity factor, scaling RGB by the same factor as alpha so the unpremultiplied color is unchanged.
 fn apply_composite_opacity(mut rgba: Vec<u8>, opacity: f32) -> Vec<u8> {
     if opacity >= 1.0 {
         return rgba;
@@ -207,9 +174,7 @@ fn apply_composite_opacity(mut rgba: Vec<u8>, opacity: f32) -> Vec<u8> {
     rgba
 }
 
-/// Multiply a premultiplied RGBA pixmap by a mask raster, sampling the mask at
-/// each composite pixel's layout-space position. Pixels outside the mask region
-/// are fully hidden (alpha 0).
+/// Multiply a premultiplied RGBA pixmap by a mask raster, sampling the mask at each composite pixel's layout-space position.
 fn apply_composite_mask(
     mut rgba: Vec<u8>,
     mask: &MaskRaster,
@@ -238,9 +203,7 @@ fn apply_composite_mask(
                 let myi = my as usize;
                 mask.data[((myi * mask_w + mxi) * 4) + 3] as f32 / 255.0
             };
-            // `rgba` is premultiplied, so scaling the mask into the alpha must
-            // scale RGB by the same factor to keep the unpremultiplied color
-            // unchanged (same as `rasterize_bez`).
+            // `rgba` is premultiplied, so scaling the mask into the alpha must scale RGB by the same factor to keep the unpremultiplied color unchanged (same as ...
             rgba[idx + 0] = (rgba[idx + 0] as f32 * mask_alpha).round() as u8;
             rgba[idx + 1] = (rgba[idx + 1] as f32 * mask_alpha).round() as u8;
             rgba[idx + 2] = (rgba[idx + 2] as f32 * mask_alpha).round() as u8;
@@ -250,24 +213,7 @@ fn apply_composite_mask(
     rgba
 }
 
-/// Rasterize an opacity-composited container's subtree into one offscreen
-/// pixmap, apply the container's own opacity to the finished composite once,
-/// and emit it.
-///
-/// Group opacity is a compositing operation: the children are painted among
-/// themselves at full strength (their own opacities only) and the finished
-/// group image is then faded as a whole. Folding the group's opacity into each
-/// leaf's paint instead lets overlapping children over-composite, tinting the
-/// overlap darker than the correct single fade.
-///
-/// `ancestor_opacity` is the accumulated opacity of every enclosing group
-/// (threaded into the leaves); `own_opacity` is this container's own `opacity`,
-/// applied to the composite.
-///
-/// Returns `true` when the group was fully handled (including the empty-group
-/// case). Returns `false` when the subtree is too complex to flatten (nested
-/// transforms/viewports/effects), signalling the caller to fall back to the
-/// per-leaf path.
+/// Rasterize an opacity-composited container's subtree into one offscreen pixmap, apply the container's own opacity to the finished composite once, and ...
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rasterize_opacity_group(
     group: &SvgNode,
@@ -307,13 +253,7 @@ pub(crate) fn rasterize_opacity_group(
     true
 }
 
-/// Rasterize a masked container's subtree into one offscreen pixmap, mask it
-/// once, and emit it.
-///
-/// Returns `true` when the group was fully handled (including the empty-group
-/// case). Returns `false` when the subtree is too complex to flatten (nested
-/// transforms/viewports/effects), signalling the caller to fall back to the
-/// per-leaf masking path.
+/// Rasterize a masked container's subtree into one offscreen pixmap, mask it once, and emit it.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rasterize_masked_group(
     group: &SvgNode,
@@ -343,9 +283,7 @@ pub(crate) fn rasterize_masked_group(
         GroupComposite::Empty => return true,
         GroupComposite::Ready { x, y, w, h, rgba } => (x, y, w, h, rgba),
     };
-    // Multiply the whole composite by the mask once. The mask raster lives in
-    // the same layout space as `svg_origin`, so each composite pixel is mapped
-    // through the shared layout coordinate system into the mask's pixmap.
+    // Multiply the whole composite by the mask once.
     let rgba = apply_composite_mask(rgba, mask, x, y, w, h, device_scale);
     emit_group_composite(
         GroupComposite::Ready { x, y, w, h, rgba },
@@ -356,9 +294,7 @@ pub(crate) fn rasterize_masked_group(
     true
 }
 
-/// First pass over flattened leaves: bake each leaf's transform and the viewBox
-/// scale into its path and compute the union bounding box. Returns `None` when
-/// no leaf has an area.
+/// First pass over flattened leaves: bake each leaf's transform and the viewBox scale into its path and compute the union bounding box.
 pub(crate) fn prepare_leaves(leaves: &mut [GroupLeaf], viewbox_scale: (f32, f32)) -> Option<Rect> {
     let mut union: Option<Rect> = None;
     for leaf in leaves.iter_mut() {
@@ -374,8 +310,7 @@ pub(crate) fn prepare_leaves(leaves: &mut [GroupLeaf], viewbox_scale: (f32, f32)
             viewbox_scale.1 as f64,
         ));
         let mut bbox = bez_scaled.bounding_box();
-        // Expand for a centered stroke (half the scaled width, plus miter/square
-        // overhang), matching `rasterize_bez`.
+        // Expand for a centered stroke (half the scaled width, plus miter/square overhang), matching `rasterize_bez`.
         if let Some(s) = &leaf.stroke {
             let half_width = s.width.get() as f64 * css_scale as f64 / 2.0;
             let join_inset = match s.line_join {
@@ -414,9 +349,7 @@ pub(crate) fn prepare_leaves(leaves: &mut [GroupLeaf], viewbox_scale: (f32, f32)
     union
 }
 
-/// Second pass over prepared leaves: composite every fill and stroke into one
-/// premultiplied RGBA pixmap of `w`x`h` device pixels. `origin` is the
-/// layout-space position of the pixmap's top-left corner.
+/// Second pass over prepared leaves: composite every fill and stroke into one premultiplied RGBA pixmap of `w`x`h` device pixels.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_leaves(
     leaves: &[GroupLeaf],
@@ -439,8 +372,7 @@ pub(crate) fn render_leaves(
     let mut resources = vello_cpu::Resources::new();
     let mut target = vello_cpu::Pixmap::new(w, h);
 
-    // Composite each leaf's fill and stroke into the shared pixmap (in document
-    // order, source-over over transparent black).
+    // Composite each leaf's fill and stroke into the shared pixmap (in document order, source-over over transparent black).
     for leaf in leaves {
         if leaf.bbox.width() <= 0.0 || leaf.bbox.height() <= 0.0 {
             continue;
@@ -460,15 +392,13 @@ pub(crate) fn render_leaves(
             -origin_y * device_scale as f64,
         )));
 
-        // Shift a resolved gradient from the leaf's own bbox-local space into
-        // pixmap-local space before scaling to device resolution.
+        // Shift a resolved gradient from the leaf's own bbox-local space into pixmap-local space before scaling to device resolution.
         let shift_gradient = |paint: &mut crate::render::renderer::path::ResolvedPaint| {
             if let crate::render::renderer::path::ResolvedPaint::Gradient(g, transform) = paint {
                 let dx = leaf.bbox.x0 - origin_x;
                 let dy = leaf.bbox.y0 - origin_y;
                 translate_gradient(g, dx, dy);
-                // A radial paint transform is a scale-about-the-center, so shift
-                // its center by conjugating with a translation.
+                // A radial paint transform is a scale-about-the-center, so shift its center by conjugating with a translation.
                 if let Some(t) = transform {
                     let shift = Affine::translate((dx, dy));
                     *t = shift * *t * Affine::translate((-dx, -dy));
@@ -539,12 +469,7 @@ pub(crate) fn render_leaves(
         .collect()
 }
 
-/// Recursively collect a masked group's content leaves, accumulating opacity
-/// and composing each node's own affine transform into the leaf's transform.
-///
-/// A node whose viewport, clip-path, mask, filter, markers, or non-rasterizable
-/// paint makes it unsafe to flatten clears `flat`, so the caller falls back to
-/// the per-leaf traversal.
+/// Recursively collect a masked group's content leaves, accumulating opacity and composing each node's own affine transform into the leaf's transform.
 pub(crate) fn collect_leaves(
     node: &SvgNode,
     accumulated: Transform2D<f32, (), ()>,
@@ -566,8 +491,7 @@ pub(crate) fn collect_leaves(
         *flat = false;
         return;
     }
-    // Compose this node's own transform (left-to-right) onto the accumulated
-    // parent transform, matching `render_node`'s `node_xform` accumulation.
+    // Compose this node's own transform (left-to-right) onto the accumulated parent transform, matching `render_node`'s `node_xform` accumulation.
     let accumulated = compute_transform_matrix(&node.transforms).then(&accumulated);
     let opacity = inherited_opacity * node.style.opacity.get();
     match &node.tag {
@@ -632,8 +556,7 @@ pub(crate) fn collect_leaves(
             });
         },
         SvgTag::Image(_) => {
-            // Images have no CPU-side pixels, so a raster mask cannot be
-            // multiplied in here. Fall back to the per-leaf path.
+            // Images have no CPU-side pixels, so a raster mask cannot be multiplied in here.
             *flat = false;
         },
         SvgTag::Container(Container::Defs) => {},
@@ -645,10 +568,7 @@ pub(crate) fn collect_leaves(
     }
 }
 
-/// Whether a paint server resolves to something the vello_cpu path can rasterize
-/// (solid or gradient). Patterns, broken references, and `context-fill`/
-/// `context-stroke` rasterize as no paint here, so they force the caller to
-/// fall back.
+/// Whether a paint server resolves to something the vello_cpu path can rasterize (solid or gradient).
 fn paint_rasterizable(paint_server: Option<&PaintServer>, defs: Defs<'_>) -> bool {
     match paint_server.and_then(|p| defs.resolve_paint_server(p)) {
         None | Some(PaintServer::Solid(_)) | Some(PaintServer::Gradient(_)) => true,

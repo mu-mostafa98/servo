@@ -25,8 +25,7 @@ pub enum FilterPrimitive {
     Offset(f32, f32),
     /// Flood: fills the filter subregion with a solid color (RGBA).
     Flood(f32, f32, f32, f32),
-    /// Composite: combines two inputs with an arithmetic composite (k1-k4)
-    /// or a Porter-Duff operator.
+    /// Composite: combines two inputs with an arithmetic composite (k1-k4) or a Porter-Duff operator.
     Composite(FeCompositeKind),
     /// Tile: repeats the input to fill the filter subregion.
     Tile,
@@ -34,14 +33,11 @@ pub enum FilterPrimitive {
     Image(FeImageKind),
     /// Blend: combines two inputs with a separable/HSL blend mode.
     Blend(BlendMode),
-    /// Merge: composites a list of inputs (`feMergeNode` children) source-over
-    /// onto each other. WebRender has no `feMerge` graph op, so this is
-    /// emulated as a chain of `feComposite operator="over"`.
+    /// Merge: composites a list of inputs (`feMergeNode` children) source-over onto each other.
     Merge(Vec<String>),
     /// Component transfer: remaps R/G/B/A via per-channel transfer functions.
     ComponentTransfer(ComponentTransfer),
-    /// Morphology: dilates (max) or erodes (min) the input over a rectangular
-    /// kernel of the given radius.
+    /// Morphology: dilates (max) or erodes (min) the input over a rectangular kernel of the given radius.
     Morphology(MorphologyOperator, f32, f32),
     /// Displacement map: displaces `in` by a channel of `in2` scaled by `scale`.
     DisplacementMap(f32, ColorChannel, ColorChannel),
@@ -65,8 +61,7 @@ pub enum ColorChannel {
 }
 
 impl ColorChannel {
-    /// The SVG IDL channel constant (`SVG_CHANNEL_R` = 1 … `SVG_CHANNEL_A` = 4)
-    /// that WebRender's displacement shader expects.
+    /// The SVG IDL channel constant (`SVG_CHANNEL_R` = 1 … `SVG_CHANNEL_A` = 4) that WebRender's displacement shader expects.
     pub fn to_u32(&self) -> u32 {
         match self {
             ColorChannel::Red => 1,
@@ -114,8 +109,7 @@ pub enum FeImageKind {
     ExternalUrl {
         /// The raw `href`/`xlink:href` value.
         href: String,
-        /// The decoded raster image key; `None` when the image has not loaded
-        /// yet (a reflow re-resolves it once loaded) or when decoding failed.
+        /// The decoded raster image key; `None` when the image has not loaded yet (a reflow re-resolves it once loaded) or when decoding failed.
         image_key: Option<ResourceKey>,
         /// Intrinsic pixel width of the loaded image, if known.
         natural_width: Option<u32>,
@@ -144,8 +138,7 @@ pub enum BlendMode {
     Luminosity,
 }
 
-/// The coordinate system for a filter primitive's subregion attributes
-/// (`x`/`y`/`width`/`height`), from the `<filter>` element's `primitiveUnits`.
+/// The coordinate system for a filter primitive's subregion attributes (`x`/`y`/`width`/`height`), from the `<filter>` element's `primitiveUnits`.
 #[derive(Debug, Clone, Copy, PartialEq, MallocSizeOf)]
 pub enum PrimitiveUnits {
     /// Attribute lengths are in the current user coordinate system (default).
@@ -154,22 +147,16 @@ pub enum PrimitiveUnits {
     ObjectBoundingBox,
 }
 
-/// The coordinate system for the `<filter>` element's own region attributes
-/// (`x`/`y`/`width`/`height`), from `filterUnits`.
+/// The coordinate system for the `<filter>` element's own region attributes (`x`/`y`/`width`/`height`), from `filterUnits`.
 #[derive(Debug, Clone, Copy, PartialEq, MallocSizeOf)]
 pub enum FilterUnits {
     /// Region values are in the current user coordinate system.
     UserSpaceOnUse,
-    /// Region values are fractions/percentages of the referencing element's
-    /// object bounding box (the default).
+    /// Region values are fractions/percentages of the referencing element's object bounding box (the default).
     ObjectBoundingBox,
 }
 
-/// One component of a filter primitive subregion, parsed from a
-/// `<number-or-percentage>` attribute. A percentage is stored as a 0..1
-/// fraction so the render layer can resolve it against the filter region,
-/// while a bare number is kept as-is so `primitiveUnits` decides whether it
-/// is user units or a bounding-box fraction.
+/// One component of a filter primitive subregion, parsed from a `<number-or-percentage>` attribute.
 #[derive(Debug, Clone, Copy, MallocSizeOf)]
 pub enum RegionValue {
     /// A bare `<number>`.
@@ -178,20 +165,16 @@ pub enum RegionValue {
     Percent(f32),
 }
 
-/// A single filter primitive plus its `in`/`in2`/`result` wiring and its
-/// optional subregion (`x`/`y`/`width`/`height`).
+/// A single filter primitive plus its `in`/`in2`/`result` wiring and its optional subregion (`x`/`y`/`width`/`height`).
 #[derive(Debug, MallocSizeOf)]
 pub struct FilterPrimitiveNode {
     /// The primitive operation itself.
     pub op: FilterPrimitive,
-    /// `in` attribute: the input source (`SourceGraphic`, `SourceAlpha`,
-    /// `BackgroundImage`, a `result` name) or `None` for the previous result.
+    /// `in` attribute: the input source (`SourceGraphic`, `SourceAlpha`, `BackgroundImage`, a `result` name) or `None` for the previous result.
     pub in1: Option<String>,
-    /// `in2` attribute: the second input for `feBlend`/`feComposite`/
-    /// `feDisplacementMap`.
+    /// `in2` attribute: the second input for `feBlend`/`feComposite`/ `feDisplacementMap`.
     pub in2: Option<String>,
-    /// `result` attribute: the name under which this primitive's output is
-    /// available to later primitives.
+    /// `result` attribute: the name under which this primitive's output is available to later primitives.
     pub result: Option<String>,
     /// `x` attribute (subregion left edge); `None` = the filter region.
     pub x: Option<RegionValue>,
@@ -352,9 +335,7 @@ pub struct SpecularLighting {
 pub struct FilterDef {
     /// Filter primitives in order (applied left-to-right), with input wiring.
     pub primitives: Vec<FilterPrimitiveNode>,
-    /// Filter bounds (x, y, width, height) — `<number-or-percentage>` values
-    /// resolved against the referencing element's bounding box at render time.
-    /// May be negative for drop-shadows.
+    /// Filter bounds (x, y, width, height) — `<number-or-percentage>` values resolved against the referencing element's bounding box at render time.
     pub x: RegionValue,
     pub y: RegionValue,
     pub width: RegionValue,

@@ -222,10 +222,6 @@ pub trait ImageCache: Sync + Send {
     fn get_image_key(&self) -> Option<ImageKey>;
 
     /// Upload raw RGBA pixel data to WebRender, keyed by a content hash.
-    /// Used for CPU-rasterized images (e.g. the `servo-svg` rasterizer).
-    ///
-    /// `data` is shared (`Arc`) so callers such as the layout raster cache can
-    /// retain the pixels without copying them.
     fn upload_raw_pixels(
         &self,
         hash: u64,

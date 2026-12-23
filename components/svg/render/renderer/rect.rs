@@ -12,23 +12,12 @@ use crate::render::renderer::{
     Render, RenderContext, clip_chain_option, fill, paint_order_stroke_before_fill, stroke,
 };
 
-/// Compute the layout-space bounds and corner radii for an axis-aligned
-/// [`Rectangle`]. Returns `None` for a rect with non-positive width/height.
-///
-/// Callers with a `Shape` must convert it first via `Shape::to_rect`, which maps
-/// circle/ellipse to their bounding rectangle and returns `None` for
-/// non-rectangular shapes and degenerate circles/ellipses.
-///
-/// Shared by [`Rectangle::render`] and the top-level native-gradient routing in
-/// `traversal.rs`, which needs the bounds to resolve a gradient's geometry
-/// before deciding whether it can be rendered natively.
+/// Compute the layout-space bounds and corner radii for an axis-aligned [`Rectangle`].
 pub(crate) fn rect_bounds_and_radii(
     rect: &Rectangle,
     svg_origin: LayoutPoint,
 ) -> Option<(LayoutRect, Option<BorderRadius>)> {
-    // A rect with non-positive width/height is not rendered (SVG 2
-    // "basic shapes" error handling), and a negative size would also
-    // make `clamp(0.0, size / 2.0)` panic (min > max).
+    // A rect with non-positive width/height is not rendered (SVG 2 "basic shapes" error handling), and a negative size would also make `clamp(0.0, size / ...
     if rect.width.get() <= 0.0 || rect.height.get() <= 0.0 {
         return None;
     }
@@ -59,12 +48,6 @@ pub(crate) fn rect_bounds_and_radii(
 }
 
 /// Renders an SVG `<rect>`.
-///
-/// LSP contract:
-/// - Fills if `ctx.style.fill` is `Some` (via [`fill::fill_rect`]).
-/// - Strokes if `ctx.style.stroke` is `Some` (via [`stroke::stroke_rect`]).
-/// - Respects `rx`/`ry` corner radii for both fill clip and stroke border.
-/// - Delegates gradient/pattern paint server lookup to paint helpers.
 impl Render for Rectangle {
     fn render(&self, ctx: &mut RenderContext) {
         let Some((bounds, radii)) = rect_bounds_and_radii(self, ctx.svg_origin) else {

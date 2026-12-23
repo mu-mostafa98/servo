@@ -198,12 +198,7 @@ impl AnimationManager {
             .remove(&NoTrace(opaque_node));
     }
 
-    /// Returns whether `node` is an SVG element whose nearest `<svg>` ancestor
-    /// is being rendered. SVG child elements never get a CSS box of their own —
-    /// their geometry is collected during reflow and painted from the `<svg>`
-    /// root — so they report "not rendered" even while the SVG they belong to
-    /// is on screen, and their animations must keep running while that `<svg>`
-    /// is rendered.
+    /// Returns whether `node` is an SVG element whose nearest `<svg>` ancestor is being rendered.
     fn has_rendered_svg_ancestor(node: &Node) -> bool {
         let Some(element) = node.downcast::<Element>() else {
             return false;
@@ -211,8 +206,7 @@ impl AnimationManager {
         if !element.is_svg_element() {
             return false;
         }
-        // The nearest `<svg>` ancestor (the root `<svg>` or a nested one —
-        // both are `SVGSVGElement`) does create a box of its own.
+        // The nearest `<svg>` ancestor (the root `<svg>` or a nested one — both are `SVGSVGElement`) does create a box of its own.
         node.ancestors()
             .find(|ancestor| ancestor.is::<SVGSVGElement>())
             .is_some_and(|svg| svg.is_being_rendered(None))
@@ -232,10 +226,7 @@ impl AnimationManager {
                 if rooted_nodes.get(&NoTrace(key.node)).is_some_and(|node| {
                     let mut not_rendered =
                         !node.is_being_rendered_or_delegates_rendering(key.pseudo_element);
-                    // SVG child elements have no CSS box of their own, so they
-                    // report "not rendered" even while the SVG they belong to
-                    // is on screen. Keep their animations running while the
-                    // nearest `<svg>` ancestor is rendered.
+                    // SVG child elements have no CSS box of their own, so they report "not rendered" even while the SVG they belong to is on screen.
                     if pref!(layout_servo_svg_enabled) {
                         not_rendered = not_rendered && !Self::has_rendered_svg_ancestor(node);
                     }

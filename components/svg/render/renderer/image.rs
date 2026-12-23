@@ -3,16 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG `<image>` element renderer.
-//!
-//! When the layout layer has resolved the `href` to a WebRender [`ImageKey`]
-//! (image already loaded), the image is drawn with `push_image`. The rendered
-//! rect is computed by applying `preserveAspectRatio` (default `xMidYMid meet`)
-//! to fit the image's natural dimensions within the viewport — avoiding
-//! distortion. A failed load is handled by the layout layer, which substitutes
-//! the shared broken-image icon (rippy.png); this renderer then draws that icon
-//! plus a 1px inset border, matching the HTML `<img>` broken-image treatment.
-//! A still-pending image (key not yet resolved) draws nothing until a reflow
-//! re-resolves the key once the image loads.
 
 use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSideOffsets, LayoutSize};
 use webrender_api::{
@@ -33,9 +23,7 @@ impl Render for SvgImage {
         let vp_w = self.width;
         let vp_h = self.height;
 
-        // Element-/group-level opacity. `push_image` has no opacity parameter,
-        // so wrap the image in a stacking context carrying an opacity filter
-        // (the same way CSS `opacity` is expressed natively).
+        // Element-/group-level opacity.
         let opacity = ctx.style.opacity.get();
         let pushed_opacity = if opacity < 1.0 {
             let opacity_filter =
@@ -58,8 +46,7 @@ impl Render for SvgImage {
         };
 
         let bounds = if let (Some(nw), Some(nh)) = (self.natural_width, self.natural_height) {
-            // Apply preserveAspectRatio: fit the image's natural size into the
-            // viewport rect (x, y, vp_w, vp_h) according to the alignment/slice.
+            // Apply preserveAspectRatio: fit the image's natural size into the viewport rect (x, y, vp_w, vp_h) according to the alignment/slice.
             let (sx, sy, ox, oy) = compute_viewbox_transform(
                 nw as f32,
                 nh as f32,
@@ -72,8 +59,7 @@ impl Render for SvgImage {
                 LayoutSize::new(nw as f32 * sx, nh as f32 * sy),
             )
         } else {
-            // No natural dimensions (pending / vector / missing metadata) —
-            // fall back to filling the full viewport rect.
+            // No natural dimensions (pending / vector / missing metadata) — fall back to filling the full viewport rect.
             LayoutRect::from_origin_and_size(LayoutPoint::new(x, y), LayoutSize::new(vp_w, vp_h))
         };
 
@@ -86,8 +72,7 @@ impl Render for SvgImage {
         );
 
         if let Some(image_key) = self.image_key {
-            // Image is loaded (or the shared broken-image icon was substituted) —
-            // draw the raster image, filling the fitted rect.
+            // Image is loaded (or the shared broken-image icon was substituted) — draw the raster image, filling the fitted rect.
             let key = to_wr_image_key(image_key);
             ctx.wr.push_image(
                 &common,

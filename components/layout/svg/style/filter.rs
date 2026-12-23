@@ -12,12 +12,6 @@ use servo_svg::units::Id;
 use crate::svg::primitives::attrs::{extract_url_fragment, get_attr};
 
 /// Apply the `filter` attribute to a style's filter reference.
-///
-/// Filter URLs are not available via Stylo computed values in Servo builds
-/// (the `Filter` type uses `Impossible` for its URL parameter), so we read
-/// the DOM attribute directly. The attribute is already parsed as a
-/// presentation attribute by `SVGElement::synthesize_presentational_hints`
-/// but cannot round-trip through Stylo's computed-value types.
 pub(crate) fn apply_filter_attribute(element: &ServoLayoutElement, style: &mut NodeStyle) {
     let filter_ref = get_attr(element, "filter")
         .as_deref()

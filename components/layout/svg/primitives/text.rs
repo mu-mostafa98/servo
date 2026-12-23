@@ -3,11 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG text span construction from DOM elements.
-//!
-//! Each function parses the attributes of a `<text>` or `<tspan>` element into
-//! an [`servo_svg::element::text::TextSpan`] — the text content plus its
-//! per-character offsets and typography flags. These are leaf parsers with no
-//! dependency on the builder/defines layers.
 
 use layout_api::LayoutNode;
 use script::layout_dom::ServoLayoutNode;
@@ -16,11 +11,6 @@ use servo_svg::element::text::{DominantBaseline, LengthAdjust, TextAnchor, TextS
 use crate::svg::primitives::attrs::parse_length_token;
 
 /// Build a text span from a `<text>` or `<tspan>` DOM element.
-///
-/// Only the element's **own direct text** is collected — `<tspan>` children
-/// are *not* recursed into. The builder assembles `<text>` as an ordered list
-/// of runs (one per bare text node / `<tspan>`), so that each run keeps its
-/// own style and font. This preserves per-tspan `fill` and `font-size`.
 pub(crate) fn build_text(
     node: ServoLayoutNode,
     get: &dyn Fn(&str) -> Option<String>,
@@ -31,9 +21,7 @@ pub(crate) fn build_text(
     build_text_run(extract_direct_text(node), get, fs, css_origin, css_anchor)
 }
 
-/// Build a text span from a raw string, for bare text-node runs inside a
-/// `<text>` that have no attributes of their own (they inherit the parent's
-/// x/y/anchor). The run's style is applied by the caller via the parent node.
+/// Build a text span from a raw string, for bare text-node runs inside a `<text>` that have no attributes of their own (they inherit the parent's ...
 pub(crate) fn build_text_run(
     text: String,
     get: &dyn Fn(&str) -> Option<String>,
@@ -46,10 +34,7 @@ pub(crate) fn build_text_run(
     }
     let mut x = parse_length_list("x", get, fs);
     let mut y = parse_length_list("y", get, fs);
-    // Override the line origin with the computed-style x/y longhand (folded
-    // from the first attribute value), so CSS/WAAPI animation of x/y moves the
-    // whole run. The first value is the line origin the anchor applies to, in
-    // both text directions.
+    // Override the line origin with the computed-style x/y longhand (folded from the first attribute value), so CSS/WAAPI animation of x/y moves the whole ...
     if let Some((css_x, css_y)) = css_origin {
         merge_origin(css_x, &mut x);
         merge_origin(css_y, &mut y);
@@ -118,12 +103,7 @@ fn parse_length_adjust(get: &dyn Fn(&str) -> Option<String>) -> LengthAdjust {
         .unwrap_or(LengthAdjust::Spacing)
 }
 
-/// Record whether the element is `direction="rtl"`, so the shaper resolves the
-/// text's Unicode bidi levels with RTL as the paragraph embedding direction
-/// (each level run keeps its internal character order). The per-character
-/// `x`/`y`/`dx`/`dy` lists stay in logical order; only `rotate` is reversed,
-/// because the renderer indexes it by visual glyph position rather than by
-/// logical character.
+/// Record whether the element is `direction="rtl"`, so the shaper resolves the text's Unicode bidi levels with RTL as the paragraph embedding direction ...
 fn apply_rtl_direction(
     rotate: &mut Vec<f32>,
     get: &dyn Fn(&str) -> Option<String>,
@@ -172,9 +152,7 @@ fn parse_length_simple(val: &str, fs: f32) -> Option<f32> {
     crate::svg::primitives::attrs::parse_length_token(val, fs)
 }
 
-/// Overwrite the first per-character origin value with `css` (pushing it when
-/// the list is empty). The first value is the line origin the CSS `x`/`y`
-/// longhand animates.
+/// Overwrite the first per-character origin value with `css` (pushing it when the list is empty).
 pub(crate) fn merge_origin(css: f32, list: &mut Vec<f32>) {
     if list.is_empty() {
         list.push(css);
@@ -183,12 +161,7 @@ pub(crate) fn merge_origin(css: f32, list: &mut Vec<f32>) {
     }
 }
 
-/// Extract the **direct** text content of a DOM node — the concatenated
-/// text of its non-element children only. `<tspan>` (and other element)
-/// children are intentionally excluded: the builder treats each `<tspan>` as
-/// its own run with its own style. This prevents flattening tspans into a
-/// single string, which would lose per-tspan `fill`/`font-size` and would
-/// insert whitespace/newlines that render as missing-glyph boxes.
+/// Extract the **direct** text content of a DOM node — the concatenated text of its non-element children only.
 fn extract_direct_text(node: ServoLayoutNode) -> String {
     let mut text = String::new();
     for child in node.dom_children() {

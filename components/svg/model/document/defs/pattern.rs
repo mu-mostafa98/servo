@@ -24,15 +24,6 @@ pub enum PatternContentUnits {
 }
 
 /// A length or percentage value for pattern geometry (`x`/`y`/`width`/`height`).
-///
-/// The interpretation depends on `patternUnits` (§13.3.1):
-/// - `objectBoundingBox` (the default): both forms are a *fraction* of the host
-///   shape's bounding box, so `Number(0.5)` and `Percentage(50.0)` are equivalent.
-/// - `userSpaceOnUse`: a `Number` is an absolute user-space length and a
-///   `Percentage` is `p/100` of the reference dimension (viewport width/height).
-///
-/// The percentage/unit is preserved here (rather than baked to `f32` at parse
-/// time) because the reference box is only known at render time.
 #[derive(Debug, Clone, Copy, MallocSizeOf)]
 pub enum PatternLength {
     Number(f32),
@@ -40,8 +31,7 @@ pub enum PatternLength {
 }
 
 impl PatternLength {
-    /// Resolve in `objectBoundingBox` space: both `Number` and `Percentage`
-    /// become a fraction of the bounding box (0..1).
+    /// Resolve in `objectBoundingBox` space: both `Number` and `Percentage` become a fraction of the bounding box (0..1).
     pub fn to_object_bbox(self) -> f32 {
         match self {
             PatternLength::Number(v) => v,
@@ -49,8 +39,7 @@ impl PatternLength {
         }
     }
 
-    /// Resolve in `userSpaceOnUse` space: a `Number` is an absolute length, a
-    /// `Percentage` is `p/100` of `axis_len`.
+    /// Resolve in `userSpaceOnUse` space: a `Number` is an absolute length, a `Percentage` is `p/100` of `axis_len`.
     pub fn to_user_space(self, axis_len: f32) -> f32 {
         match self {
             PatternLength::Number(v) => v,
@@ -58,8 +47,7 @@ impl PatternLength {
         }
     }
 
-    /// Whether this length resolves to a non-positive value in either space
-    /// (a zero or negative tile size means "no pattern", §13.3.1).
+    /// Whether this length resolves to a non-positive value in either space (a zero or negative tile size means "no pattern", §13.3.1).
     pub fn is_non_positive(self) -> bool {
         match self {
             PatternLength::Number(v) => v <= 0.0,
@@ -79,11 +67,9 @@ pub struct PatternDef {
     pub pattern_content_units: PatternContentUnits,
     /// The `patternTransform` attribute, applied to the tile coordinate system.
     pub transform: Vec<TransformOp>,
-    /// Optional `viewBox` on the pattern, mapped into the tile via
-    /// `preserveAspectRatio`.
+    /// Optional `viewBox` on the pattern, mapped into the tile via `preserveAspectRatio`.
     pub view_box: Option<ViewBox>,
     pub aspect_ratio: Option<AspectRatio>,
-    /// The pattern tile content, stored as a nested node subtree (see
-    /// [`crate::model::document::ClipPathDef::root`]).
+    /// The pattern tile content, stored as a nested node subtree (see [`crate::model::document::ClipPathDef::root`]).
     pub root: SvgNode,
 }

@@ -49,15 +49,10 @@ pub(crate) struct LayoutContext<'a> {
     /// tree construction. Later passed to display list construction.
     pub image_resolver: Arc<ImageResolver>,
 
-    /// A persistent cache of clean SVG render subtrees, reused across reflows
-    /// for incremental SVG build (see [`crate::svg::SvgSubtreeCache`]). Lives on
-    /// the layout context — not the [`ImageResolver`] — because it is part of the
-    /// SVG build pipeline, not image resolution.
+    /// A persistent cache of clean SVG render subtrees, reused across reflows for incremental SVG build (see [`crate::svg::SvgSubtreeCache`]).
     pub svg_subtree_cache: Arc<RwLock<SvgSubtreeCache>>,
 
-    /// A persistent cache of CPU-rasterized SVG shape pixels (see
-    /// [`crate::raster_cache::RasterCacheImpl`]), so unchanged shapes are not
-    /// re-rasterized on every display-list build.
+    /// A persistent cache of CPU-rasterized SVG shape pixels (see [`crate::raster_cache::RasterCacheImpl`]), so unchanged shapes are not re-rasterized on ...
     pub raster_cache: Arc<crate::raster_cache::RasterCacheImpl>,
 
     /// The [`PainterId`] that identifies which `RenderingContext` that this layout targets.

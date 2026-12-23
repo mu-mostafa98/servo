@@ -2,17 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! Strict scalar newtypes that turn unit and id-vs-url mix-ups into
-//! compile-time errors instead of silent runtime bugs.
-//!
-//! Basic Data Types spec: <https://www.w3.org/TR/SVG2/types.html>
-//!
-//! * [`Opacity`] is a unitless `[0, 1]` value, distinct from a length — so an
-//!   opacity can never be passed where a length is expected, and vice versa.
-//! * [`Id`] is an element id (a fragment identifier without the leading `#`),
-//!   distinct from an arbitrary string or URL.
-//! * [`Length`] is a user-space length scalar, distinct from an opacity, ratio,
-//!   angle, or id — so a length can't be passed where one of those is expected.
+//! Strict scalar newtypes that turn unit and id-vs-url mix-ups into compile-time errors instead of silent runtime bugs.
 
 use std::fmt;
 
@@ -65,18 +55,7 @@ impl fmt::Display for Id {
     }
 }
 
-/// A length in the current user coordinate system (a `f32` scalar, but typed so
-/// it can't be confused with an opacity, ratio, angle, or id).
-///
-/// Units are **erased** at this boundary: by the time a [`Length`] is built,
-/// its raw value is already resolved to user space — `px`, `em`, `ex`, `%`,
-/// etc. have been resolved against the appropriate viewport/bbox by the layout
-/// layer. Consequently, relative lengths that depend on a containing context
-/// (percentages, font-relative units) must be resolved *before* reaching this
-/// type; the render engine cannot recover the original unit.
-///
-/// Note: SVG lengths may be negative (e.g. `x`/`y` coordinates), so unlike
-/// [`Opacity`] this newtype does not clamp.
+/// A length in the current user coordinate system (a `f32` scalar, but typed so it can't be confused with an opacity, ratio, angle, or id).
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, MallocSizeOf)]
 pub struct Length(f32);
 
@@ -101,14 +80,7 @@ impl Default for Length {
     }
 }
 
-/// A length that is either an absolute user-space length or a fraction (0..1)
-/// of a reference-box dimension, resolved at render time against the clipped /
-/// masked element's bounding box.
-///
-/// Used by CSS `clip-path` basic shapes (`circle()`, `inset()`, `polygon()`,
-/// …), whose percentages resolve against the element's fill box — which is only
-/// known once the render tree has a bounding box, so the value is kept
-/// unresolved across the layout → model boundary.
+/// A length that is either an absolute user-space length or a fraction (0..1) of a reference-box dimension, resolved at render time against the clipped ...
 #[derive(Debug, Clone, Copy, PartialEq, MallocSizeOf)]
 pub enum LengthOrPercent {
     /// An absolute user-space length.
@@ -128,8 +100,7 @@ impl LengthOrPercent {
         LengthOrPercent::Percent(fraction)
     }
 
-    /// Resolve against a basis length (the reference-box dimension this value
-    /// is a fraction of). Absolute lengths ignore the basis.
+    /// Resolve against a basis length (the reference-box dimension this value is a fraction of).
     pub fn resolve(self, basis: f32) -> f32 {
         match self {
             LengthOrPercent::Length(l) => l.get(),

@@ -57,9 +57,7 @@ impl DefinitionParser for GradientParser {
                     if offset.is_none() && color.is_none() && opacity.is_none() {
                         continue;
                     }
-                    // `stop-color="currentColor"` resolves against the <stop>
-                    // element's own computed `color` (inherited from CSS
-                    // ancestry — Stylo has already computed it).
+                    // `stop-color="currentColor"` resolves against the <stop> element's own computed `color` (inherited from CSS ancestry — Stylo has already computed it).
                     let current_color = builder.computed_color(stop_node);
                     stops_input.push(StopInput {
                         offset,
@@ -75,9 +73,7 @@ impl DefinitionParser for GradientParser {
                 .attribute_as_str(&ns!(), &LocalName::from(attr))
                 .map(|s| s.to_string())
         };
-        // `href`/`xlink:href` references another gradient whose stops are
-        // inherited when this gradient has none of its own. The id is stored
-        // without the `#` prefix.
+        // `href`/`xlink:href` references another gradient whose stops are inherited when this gradient has none of its own.
         let href = element
             .attribute_as_str(&ns!(xlink), &local_name!("href"))
             .or_else(|| element.attribute_as_str(&ns!(), &local_name!("href")))
@@ -98,14 +94,11 @@ pub(crate) struct StopInput {
     offset: Option<String>,
     color: Option<String>,
     opacity: Option<String>,
-    /// The `<stop>` element's computed CSS `color`, used to resolve the
-    /// `currentColor` keyword in `stop-color`.
+    /// The `<stop>` element's computed CSS `color`, used to resolve the `currentColor` keyword in `stop-color`.
     current_color: SvgColor,
 }
 
 /// Parse a `<linearGradient>` or `<radialGradient>` element from its attributes.
-/// `element_name` is `"linearGradient"` or `"radialGradient"`.
-/// Returns the GradientDef keyed by id.
 pub(crate) fn parse_gradient_element(
     element_name: &str,
     get_attr: &dyn Fn(&str) -> Option<String>,
@@ -119,11 +112,7 @@ pub(crate) fn parse_gradient_element(
         ));
     }
 
-    // Stop offsets are clamped to `[0, 1]` and made monotonically
-    // non-decreasing in document order — matching Chrome/SVG rendering
-    // semantics. In particular, a missing or invalid `offset` defaults to `0`
-    // (the stop is *not* dropped), and stops that clamp to the same offset keep
-    // their document order (they are not reordered by an unstable sort).
+    // Stop offsets are clamped to `[0, 1]` and made monotonically non-decreasing in document order — matching Chrome/SVG rendering semantics.
     let mut stops: Vec<GradientStop> = Vec::new();
     let mut previous_offset = 0.0_f32;
     for stop in stops_input {
@@ -140,17 +129,13 @@ pub(crate) fn parse_gradient_element(
         if let Some(stop_opacity) = stop.opacity.as_deref().and_then(parse_offset) {
             color.alpha = (color.alpha as f32 * stop_opacity).round() as u8;
         }
-        // `max`/`min` (rather than `clamp`) tolerate a NaN offset by falling
-        // back to the previous offset instead of panicking.
+        // `max`/`min` (rather than `clamp`) tolerate a NaN offset by falling back to the previous offset instead of panicking.
         let offset = offset.max(previous_offset).min(1.0);
         previous_offset = offset;
         stops.push(GradientStop { offset, color });
     }
 
-    // A gradient with no `<stop>` children of its own inherits stops from its
-    // `href` target during `resolve_gradient_hrefs`. One with neither stops nor
-    // an `href` still gets default black stops so it paints rather than being
-    // skipped (matching historical behavior).
+    // A gradient with no `<stop>` children of its own inherits stops from its `href` target during `resolve_gradient_hrefs`.
     let has_own_stops = !stops.is_empty();
     if !has_own_stops && href.is_none() {
         stops = default_stops();
@@ -257,15 +242,6 @@ pub(crate) fn parse_gradient_element(
 
 
 /// Resolve `href` inheritance between gradients.
-///
-/// A gradient that references another via `href`/`xlink:href` inherits every
-/// attribute it does not specify itself — `gradientUnits`, `spreadMethod`,
-/// `gradientTransform`, geometry, and `<stop>` colors — following the
-/// reference chain transitively and cycle-safely.
-///
-/// Each gradient carrying an `href` is replaced in place with a fully-inherited
-/// copy. Gradients without an `href` are left untouched (their parse-time
-/// defaults are already final).
 pub(crate) fn resolve_gradient_hrefs(map: &mut HashMap<String, Arc<GradientDef>>) {
     let ids: Vec<String> = map.keys().cloned().collect();
     for id in ids {
@@ -285,11 +261,7 @@ pub(crate) fn resolve_gradient_hrefs(map: &mut HashMap<String, Arc<GradientDef>>
     }
 }
 
-/// Recursively resolve one gradient's `href` chain into a fully-inherited,
-/// concrete definition.
-///
-/// Returns `None` when the reference is missing or cyclic, in which case the
-/// caller keeps the gradient as parsed.
+/// Recursively resolve one gradient's `href` chain into a fully-inherited, concrete definition.
 fn resolve_gradient(
     id: &str,
     map: &HashMap<String, Arc<GradientDef>>,
@@ -362,8 +334,7 @@ fn resolve_gradient(
                     .and_then(GradientDef::linear_y1)
                     .unwrap_or(GradientLength::Number(0.0))
             };
-            // `x2` defaults to 100% (objectBoundingBox) or 100 (userSpaceOnUse),
-            // so its default depends on the *resolved* units.
+            // `x2` defaults to 100% (objectBoundingBox) or 100 (userSpaceOnUse), so its default depends on the *resolved* units.
             let x2 = if lg.explicit.x2 {
                 lg.x2
             } else {
@@ -463,9 +434,7 @@ fn resolve_gradient(
                     .and_then(GradientDef::radial_r)
                     .unwrap_or(GradientLength::Percentage(50.0))
             };
-            // `fx`/`fy` default to the gradient's own `cx`/`cy`. Walk the chain
-            // for the first *explicitly specified* value, only falling back to
-            // the resolved `cx`/`cy` when no ancestor specifies one.
+            // `fx`/`fy` default to the gradient's own `cx`/`cy`.
             let fx = if rg.explicit.fx {
                 rg.fx
             } else {
@@ -513,9 +482,7 @@ fn resolve_gradient(
     Some(resolved)
 }
 
-/// Walk the `href` chain from `start`, returning the first explicitly-specified
-/// radial geometry value (via `pick`) found on a `<radialGradient>`. Linear
-/// ancestors are skipped (they carry no radial geometry). Cycle-safe.
+/// Walk the `href` chain from `start`, returning the first explicitly-specified radial geometry value (via `pick`) found on a `<radialGradient>`.
 fn first_explicit_radial(
     start: &str,
     map: &HashMap<String, Arc<GradientDef>>,
@@ -559,11 +526,6 @@ fn default_stops() -> Vec<GradientStop> {
 
 
 /// Parse a length attribute from a gradient coordinate.
-///
-/// Delegates to [`svgtypes::Length`] for spec-compliant SVG length parsing
-/// that handles all units (`px`, `em`, `ex`, `cm`, `mm`, `in`, `pt`, `pc`, `%`).
-/// Percent values are kept explicit so they can be interpreted correctly
-/// in objectBoundingBox coordinates.
 fn parse_length_attr(
     attr: &str,
     get_attr: &dyn Fn(&str) -> Option<String>,
@@ -598,8 +560,7 @@ fn parse_color_interpolation(val: &str) -> Option<ColorInterpolation> {
     match val.trim() {
         "linearRGB" => Some(ColorInterpolation::LinearRGB),
         "sRGB" => Some(ColorInterpolation::Srgb),
-        // "auto" (the default) and any invalid value defer to the referencing
-        // shape's `color-interpolation` property.
+        // "auto" (the default) and any invalid value defer to the referencing shape's `color-interpolation` property.
         _ => None,
     }
 }

@@ -38,8 +38,7 @@ impl DefinitionParser for PatternParser {
         };
         let width = parse_len("width", PatternLength::Number(0.0));
         let height = parse_len("height", PatternLength::Number(0.0));
-        // §13.3.1: a zero or negative tile size disables rendering of the
-        // element (no paint is applied).
+        // §13.3.1: a zero or negative tile size disables rendering of the element (no paint is applied).
         if width.is_non_positive() || height.is_non_positive() {
             return None;
         }
@@ -96,11 +95,6 @@ impl DefinitionParser for PatternParser {
 }
 
 /// Parse an `x`/`y`/`width`/`height` attribute as a length or percentage.
-///
-/// Mirrors the gradient parser's length handling: the unit is preserved (rather
-/// than baked to `f32`) so the value can be resolved against the host shape's
-/// bounding box (`patternUnits="objectBoundingBox"`) or user space
-/// (`patternUnits="userSpaceOnUse"`) at render time.
 fn parse_pattern_length(v: &str) -> Option<PatternLength> {
     let len: SvgLength = v.trim().parse().ok()?;
     if len.unit == svgtypes::LengthUnit::Percent {

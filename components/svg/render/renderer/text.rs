@@ -3,10 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG `<text>` element renderer.
-//!
-//! Uses WebRender's `push_text` for real glyph rendering when a
-//! `FontInstanceKey` is available. Falls back to estimated rectangles.
-//! Supports fill, stroke, and text-anchor alignment.
 
 use lyon::math::Point as LyonPoint;
 use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSize, LayoutTransform};
@@ -25,14 +21,10 @@ use crate::render::to_wr_font_key;
 const FALLBACK_ADVANCE: f32 = 8.0;
 const FALLBACK_HEIGHT: f32 = 16.0;
 
-/// Approximate descent below the baseline, so descenders (p/g/y/j/q) are not
-/// clipped by the text bounds rect.
+/// Approximate descent below the baseline, so descenders (p/g/y/j/q) are not clipped by the text bounds rect.
 const DESCENT: f32 = 4.0;
 
-/// Approximate ascent (baseline → top of the em box) for a glyph run. The
-/// fixed estimate (16px) matches the default 16px font size but clips the top
-/// of tall glyphs when the font is larger, so scale it by the resolved font
-/// size. A full em box above the baseline safely covers every font's ascent.
+/// Approximate ascent (baseline → top of the em box) for a glyph run.
 fn ascent(font_size: f32) -> f32 {
     if font_size > 0.0 {
         font_size
@@ -41,9 +33,7 @@ fn ascent(font_size: f32) -> f32 {
     }
 }
 
-/// Approximate descent (baseline → bottom of the em box) for a glyph run. The
-/// fixed estimate (4px = 0.25 × 16px) scales with the font size so descenders
-/// stay covered.
+/// Approximate descent (baseline → bottom of the em box) for a glyph run.
 fn descent(font_size: f32) -> f32 {
     if font_size > 0.0 {
         0.25 * font_size
@@ -57,9 +47,7 @@ impl Render for TextSpan {
         let total_advance = self.total_advance();
         let anchor_offset = self.anchor_offset() * total_advance;
 
-        // Element-level opacity multiplies on top of fill-/stroke-opacity
-        // (mirrors `fill.rs`/`stroke.rs`), so `<g opacity>` and
-        // `opacity`/`fill-opacity`/`stroke-opacity` on text all apply.
+        // Element-level opacity multiplies on top of fill-/stroke-opacity (mirrors `fill.rs`/`stroke.rs`), so `<g opacity>` and ...
         let node_opacity = ctx.style.opacity.get();
 
         let stroke_color = ctx.style.stroke.as_ref().and_then(|stroke| {
@@ -86,9 +74,7 @@ impl Render for TextSpan {
             })
         });
 
-        // Whether we can stroke through real glyph outlines (a solid stroke and
-        // at least one glyph with a flattened outline). Rotated or horizontally
-        // scaled glyphs fall back to the legacy approximation below.
+        // Whether we can stroke through real glyph outlines (a solid stroke and at least one glyph with a flattened outline).
         let no_rotation = !self.rotate.iter().any(|a| *a != 0.0);
         let outline_stroke = no_rotation &&
             self.glyph_hscale == 1.0 &&
@@ -101,8 +87,7 @@ impl Render for TextSpan {
                 .iter()
                 .any(|g| g.outline.as_ref().is_some_and(|o| !o.is_empty()));
 
-        // Honor `paint-order`: default is fill under stroke; `stroke fill`
-        // swaps them so the stroke sits under the fill.
+        // Honor `paint-order`: default is fill under stroke; `stroke fill` swaps them so the stroke sits under the fill.
         if paint_order_stroke_before_fill(ctx) {
             if outline_stroke {
                 self.emit_stroke_outlines(ctx, anchor_offset);
@@ -130,8 +115,7 @@ impl TextSpan {
     fn anchor_offset(&self) -> f32 {
         let offset = self.text_anchor.alignment_offset();
         if self.rtl {
-            // Mirror the anchor: for RTL, `start` aligns to the right edge
-            // (the text was pre-reversed, so it is laid out left-to-right).
+            // Mirror the anchor: for RTL, `start` aligns to the right edge (the text was pre-reversed, so it is laid out left-to-right).
             -1.0 - offset
         } else {
             offset
@@ -153,13 +137,7 @@ impl TextSpan {
         }
     }
 
-    /// Stroke each glyph through its flattened outline, delegating to the shared
-    /// [`stroke::stroke_polyline`] pipeline so the stroke honors width, caps,
-    /// joins, dashes, and paint-order just like any other stroked shape.
-    ///
-    /// Only called for non-rotated, non-scaled runs; the glyph outlines are in
-    /// user space relative to each glyph's baseline origin, so they are offset
-    /// by the glyph position here.
+    /// Stroke each glyph through its flattened outline, delegating to the shared [`stroke::stroke_polyline`] pipeline so the stroke honors width, caps ...
     fn emit_stroke_outlines(&self, ctx: &mut RenderContext, anchor_offset: f32) {
         let local_x = self.origin_x() + self.advance_offset + anchor_offset;
         let local_y = self.origin_y();
@@ -198,9 +176,7 @@ impl TextSpan {
             return;
         };
         let total_w = last.x + last.advance;
-        // The bounds must encompass every glyph's vertical position — `dy` and
-        // `dominant-baseline` shift the baseline, so clamp the rect to the
-        // glyph y range (WebRender clips to this rect).
+        // The bounds must encompass every glyph's vertical position — `dy` and `dominant-baseline` shift the baseline, so clamp the rect to the glyph y range ...
         let min_y = self
             .glyphs
             .iter()
@@ -221,9 +197,7 @@ impl TextSpan {
             ),
         );
 
-        // No per-character rotation or horizontal scaling — emit glyphs grouped
-        // by font (mixed-script runs shape different characters with different
-        // fonts via fallback).
+        // No per-character rotation or horizontal scaling — emit glyphs grouped by font (mixed-script runs shape different characters with different fonts via ...
         if !self.rotate.iter().any(|a| *a != 0.0) && self.glyph_hscale == 1.0 {
             let mut i = 0;
             while i < self.glyphs.len() {
@@ -257,8 +231,6 @@ impl TextSpan {
                 }
                 if let Some(color) = stroke_color {
                     // Stroke via a second push_text call with different color.
-                    // Full stroke rendering requires outline glyphs — this is a
-                    // best-effort approximation.
                     ctx.wr
                         .push_text(&common, bounds, &glyphs, font_key, color, None);
                 }
@@ -267,10 +239,7 @@ impl TextSpan {
             return;
         }
 
-        // Per-character rotation or horizontal scaling: emit each glyph
-        // separately, wrapping transformed glyphs in a reference frame so they
-        // rotate/scale about their origin. Per SVG, a shorter rotate list
-        // applies its last value to remaining chars.
+        // Per-character rotation or horizontal scaling: emit each glyph separately, wrapping transformed glyphs in a reference frame so they rotate/scale about ...
         let last_angle = self.rotate.last().copied().unwrap_or(0.0);
         for (i, g) in self.glyphs.iter().enumerate() {
             let Some(rk) = g.font_instance_key else {
@@ -347,9 +316,7 @@ impl TextSpan {
     }
 }
 
-/// Push a single glyph, optionally rotated by `angle` (degrees) and/or
-/// scaled horizontally by `scale_x` about its baseline origin via a reference
-/// frame.
+/// Push a single glyph, optionally rotated by `angle` (degrees) and/or scaled horizontally by `scale_x` about its baseline origin via a reference frame.
 #[allow(clippy::too_many_arguments)]
 fn push_glyph(
     wr: &mut webrender_api::DisplayListBuilder,
@@ -371,9 +338,7 @@ fn push_glyph(
 
     let transformed = angle != 0.0 || scale_x != 1.0;
     let (glyph_spatial_id, point, bounds) = if transformed {
-        // Compose horizontal scale then rotation (both about the glyph origin),
-        // so `scale_x` stretches the glyph in its own local space before it is
-        // rotated.
+        // Compose horizontal scale then rotation (both about the glyph origin), so `scale_x` stretches the glyph in its own local space before it is rotated.
         let transform = if scale_x != 1.0 {
             LayoutTransform::scale(scale_x, 1.0, 1.0).then(&LayoutTransform::rotation(
                 0.0,

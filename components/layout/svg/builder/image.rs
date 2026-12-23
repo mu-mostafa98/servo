@@ -2,8 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-//! `<image>` element assembly — resolves `href`/`xlink:href` to a WebRender
-//! [`ImageKey`] through the layout image cache and builds an [`SvgImage`].
+//! `<image>` element assembly — resolves `href`/`xlink:href` to a WebRender [`ImageKey`] through the layout image cache and builds an [`SvgImage`].
 
 use html5ever::LocalName;
 use layout_api::{LayoutElement, LayoutImageDestination, LayoutNode};
@@ -20,12 +19,6 @@ use crate::svg::primitives::geometry::resolve_length_percentage;
 use crate::svg::primitives::viewport::parse_aspect_ratio;
 
 /// Build an [`SvgImage`] from element attributes.
-///
-/// Resolves the `href`/`xlink:href` attribute to a WebRender [`ImageKey`] via
-/// the layout image cache: the URL is resolved against the owner document's
-/// base URL, then looked up (or requested) through `image_resolver`. When the
-/// image is not yet loaded the key is `None` and the renderer draws a
-/// placeholder; once it loads, a reflow re-runs this and yields `Some(key)`.
 pub(super) fn build_image_tag(
     element: &ServoLayoutElement,
     node: ServoLayoutNode,
@@ -36,19 +29,13 @@ pub(super) fn build_image_tag(
 ) -> Option<SvgImage> {
     let fs = 16.0;
     let get = |name: &str| get_attr(element, name);
-    // `<image>` x/width percentages resolve against the viewport width, y/height
-    // against the viewport height (§8.8).
+    // `<image>` x/width percentages resolve against the viewport width, y/height against the viewport height (§8.8).
     let read_len = |name: &str, reference: f32, default: f32| -> f32 {
         get(name)
             .and_then(|v| parse_length_value(&v, fs, reference))
             .unwrap_or(default)
     };
-    // `x`/`y` are SVG geometry properties in the CSS cascade (§8.8); read them
-    // from the computed value when Stylo resolved the element, so CSS/inline-
-    // style geometry works identically to the shape elements (which read x/y
-    // from `computed.get_svg()`). Unstyled nodes fall back to the raw attribute.
-    // `width`/`height` remain attribute-only (not in the CSS cascade), but
-    // default to `auto` under SVG2 — see `read_size`/`resolve_image_size` below.
+    // `x`/`y` are SVG geometry properties in the CSS cascade (§8.8); read them from the computed value when Stylo resolved the element, so CSS/inline- ...
     let (x, y) = match computed {
         Some(cv) => {
             let svg = cv.get_svg();
@@ -59,11 +46,7 @@ pub(super) fn build_image_tag(
         },
         None => (read_len("x", vw, 0.0), read_len("y", vh, 0.0)),
     };
-    // `width`/`height` default to `auto` under SVG2 (SVG 1.1 defaulted to 0):
-    // an absent/`auto`/invalid axis is derived from the referenced image's
-    // intrinsic dimensions / aspect ratio. Parse them as `Option<f32>` where
-    // `None` means `auto`; `parse_length_value` already returns `None` for
-    // `auto` and unparseable values, which is exactly the fallback we want.
+    // `width`/`height` default to `auto` under SVG2 (SVG 1.1 defaulted to 0): an absent/`auto`/invalid axis is derived from the referenced image's ...
     let read_size = |name: &str, reference: f32| -> Option<f32> {
         get(name).and_then(|v| parse_length_value(&v, fs, reference))
     };
@@ -77,12 +60,7 @@ pub(super) fn build_image_tag(
     };
     let href = get("href").or_else(|| get_xlink("href"));
 
-    // Resolve the referenced image *before* sizing so its intrinsic dimensions
-    // are available to the `auto` derivation below. A None/empty href, a
-    // pending load, or a decode failure all yield `None`, in which case the
-    // renderer falls back to a placeholder and a reflow re-resolves once ready.
-    // A *failed* load is distinguished from a pending one so the shared
-    // broken-image icon (rippy.png) can be substituted.
+    // Resolve the referenced image *before* sizing so its intrinsic dimensions are available to the `auto` derivation below.
     let mut broken_image = false;
     let resolved_image = href.as_deref().and_then(|href_str| {
         let base = node.base_url();
@@ -108,8 +86,7 @@ pub(super) fn build_image_tag(
 
     let (w, h) = resolve_image_size(w_attr, h_attr, natural)?;
 
-    // Rasterize a vector image (SVG-in-SVG) at the resolved size, scaled to
-    // device pixels; a raster image passes through with its existing key.
+    // Rasterize a vector image (SVG-in-SVG) at the resolved size, scaled to device pixels; a raster image passes through with its existing key.
     let (image_key, natural_width, natural_height) = match resolved_image {
         Some(Image::Raster(raster)) => (
             raster.id.map(image_key_to_resource),
@@ -140,8 +117,7 @@ pub(super) fn build_image_tag(
                 .unwrap_or((None, None, None))
         },
         None if broken_image => {
-            // A failed load falls back to the shared broken-image icon (rippy.png),
-            // so the renderer draws the same placeholder as a broken HTML <img>.
+            // A failed load falls back to the shared broken-image icon (rippy.png), so the renderer draws the same placeholder as a broken HTML <img>.
             let icon = context.image_resolver.image_cache.get_broken_image_icon();
             let key = icon.as_ref().and_then(|i| i.id).map(image_key_to_resource);
             let nat = icon.as_ref().map(|i| (i.metadata.width, i.metadata.height));
@@ -170,11 +146,6 @@ pub(super) fn build_image_tag(
 }
 
 /// Resolve `<image>` `width`/`height` under SVG2 `auto` sizing.
-///
-/// `None` means `auto`: the axis is derived from the intrinsic dimensions /
-/// aspect ratio per the CSS Default Sizing Algorithm, with the SVG 300×150
-/// default when the resource carries no intrinsic size. An explicit `0`
-/// disables rendering and a negative value is an error — both yield `None`.
 fn resolve_image_size(
     w_attr: Option<f32>,
     h_attr: Option<f32>,
@@ -199,16 +170,7 @@ fn resolve_image_size(
     }
 }
 
-/// Resolve an external image URL to a raster image key + natural pixel
-/// dimensions. Used by `feImage`, whose primitive has no laid-out size at parse
-/// time.
-///
-/// Raster images are returned as-is. Vector (`Image::Vector`) sources are
-/// rasterized at their natural dimensions — falling back to the SVG 300×150
-/// default when they carry no intrinsic size — scaled to device pixels; the
-/// feImage image task then stretches the raster to fill the primitive subregion.
-/// A still-pending rasterization yields `None` and the caller degrades to a
-/// transparent placeholder until a reflow re-resolves it once loaded.
+/// Resolve an external image URL to a raster image key + natural pixel dimensions.
 pub(super) fn resolve_raster_image_key(
     node: ServoLayoutNode,
     context: &LayoutContext,
@@ -232,10 +194,7 @@ pub(super) fn resolve_raster_image_key(
             Some(raster.metadata.height),
         )),
         Image::Vector(vector_image) => {
-            // feImage has no laid-out size at parse time, so rasterize the SVG
-            // at its intrinsic dimensions (the SVG 300×150 default when it has
-            // none), like a raster feImage. The image task stretches the raster
-            // to the primitive subregion at render time.
+            // feImage has no laid-out size at parse time, so rasterize the SVG at its intrinsic dimensions (the SVG 300×150 default when it has none), like a ...
             let natural = if vector_image.metadata.width > 0 &&
                 vector_image.metadata.height > 0
             {

@@ -18,10 +18,6 @@ use crate::render::renderer::{
 };
 
 /// Renders an SVG `<polyline>`.
-///
-/// - Default: vello_cpu rasterization (solid or gradient).
-/// - `native_rendering` (pattern content): WebRender primitives so the
-///   shape respects reference frames and is tiled correctly.
 impl Render for Polyline {
     fn render(&self, ctx: &mut RenderContext) {
         let points: Vec<KurboPoint> = self
@@ -39,9 +35,7 @@ impl Render for Polyline {
         }
 
         let bez = points_to_bez(&points, false);
-        // CPU-rasterized shapes bypass reference frames, so fold the nested
-        // viewBox translation into the raster position explicitly (mirrors
-        // `Polygon::render`).
+        // CPU-rasterized shapes bypass reference frames, so fold the nested viewBox translation into the raster position explicitly (mirrors `Polygon::render`).
         let raster_origin = LayoutPoint::new(
             ctx.svg_origin.x + ctx.raster_offset.x,
             ctx.svg_origin.y + ctx.raster_offset.y,
@@ -69,11 +63,7 @@ impl Render for Polyline {
     }
 }
 
-/// Native polyline rendering via WebRender primitives (tessellated fill +
-/// per-segment stroke), respecting reference frames.
-///
-/// `fill_enabled` controls whether the polygon is filled (open paths with no
-/// closed subpath are stroke-only).
+/// Native polyline rendering via WebRender primitives (tessellated fill + per-segment stroke), respecting reference frames.
 pub(crate) fn render_native_polyline(
     points: &[KurboPoint],
     ctx: &mut RenderContext,

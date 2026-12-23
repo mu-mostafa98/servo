@@ -8,15 +8,6 @@ use crate::model::element::shape::Line;
 use crate::render::renderer::{Render, RenderContext, ZERO_LENGTH_EPSILON, stroke};
 
 /// Renders an SVG `<line>`.
-///
-/// LSP contract:
-/// - SVG specification: `<line>` has no fill geometry.
-/// - Only emits stroke commands (via [`stroke::stroke_line_segment`]).
-/// - Correctly ignores `ctx.style.fill` even when `Some`.
-/// - Handles both solid-color and gradient paint servers.
-/// - This is a **spec-mandated behavioral difference**, not a violation
-///   of LSP — the [`Render`] trait contract explicitly permits shapes
-///   to omit fill when the SVG spec requires it.
 impl Render for Line {
     fn render(&self, ctx: &mut RenderContext) {
         let Some(stroke) = &ctx.style.stroke else {
@@ -31,9 +22,7 @@ impl Render for Line {
         let x2 = ctx.svg_origin.x + self.x2.get();
         let y2 = ctx.svg_origin.y + self.y2.get();
 
-        // A zero-length subpath is not stroked with a `butt` cap, but with a
-        // `round` or `square` cap it is stroked as a dot centred on the
-        // segment's point (SVG 1.1 §11.4).
+        // A zero-length subpath is not stroked with a `butt` cap, but with a `round` or `square` cap it is stroked as a dot centred on the segment's point (SVG ...
         if (x2 - x1).abs() < ZERO_LENGTH_EPSILON && (y2 - y1).abs() < ZERO_LENGTH_EPSILON {
             stroke::stroke_zero_length_dot(x1, y1, ctx);
             return;

@@ -3,8 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG viewport types — `viewBox`, `preserveAspectRatio`, and viewport info.
-//!
-//! Coordinate Systems spec: <https://www.w3.org/TR/SVG2/coords.html>
 
 use crate::model::units::Length;
 use malloc_size_of_derive::MallocSizeOf;
@@ -57,12 +55,7 @@ pub struct ViewBox {
     pub height: Length,
 }
 
-/// Common viewport state shared by the root and nested `<svg>` elements —
-/// size, `viewBox` fitting, and clip policy.
-///
-/// The root `<svg>` uses this directly (its size is imposed by CSS layout and
-/// it has no position). A nested `<svg>` adds a position on top of it, via
-/// [`SvgViewport`].
+/// Common viewport state shared by the root and nested `<svg>` elements — size, `viewBox` fitting, and clip policy.
 #[derive(Debug, Clone, MallocSizeOf)]
 pub struct ViewportInfo {
     pub width: Length,
@@ -75,11 +68,6 @@ pub struct ViewportInfo {
 }
 
 /// Viewport established by a nested `<svg>` element.
-///
-/// Unlike the root (whose size is imposed by layout and which has no position),
-/// a nested `<svg>` carries its own `x`/`y` attributes that position the
-/// sub-viewport in the parent user coordinate system, plus a [`ViewportInfo`]
-/// holding its size, `viewBox` fitting, and clip policy.
 #[derive(Debug, Clone, MallocSizeOf)]
 pub struct SvgViewport {
     /// Position of the viewport in the parent user coordinate system.

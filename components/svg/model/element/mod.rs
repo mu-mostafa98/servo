@@ -3,13 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! SVG elements — every kind of node that can appear in the render tree.
-//!
-//! Document Structure spec (containers, `<use>`, `<switch>`, `<symbol>`):
-//! <https://www.w3.org/TR/SVG2/struct.html>
-//!
-//! This module holds the *element* types (anything written as `<element>` in
-//! SVG): shapes, images, text, and the container/`SvgNode`/`SvgTag` machinery
-//! that ties them into a tree. It is pure data — no WebRender/vello dependency.
 
 pub mod image;
 pub mod shape;
@@ -33,20 +26,13 @@ pub struct SvgNode {
     pub tag: SvgTag,
     pub style: NodeStyle,
     /// SVG transforms applied to this node (CSS transform + `transform` attribute).
-    /// These are structural (affect coordinate system), not paint-level style.
     pub transforms: Vec<TransformOp>,
     /// Nested `<svg>` viewport (viewBox + x/y/width/height + preserveAspectRatio).
-    /// `None` for the root `<svg>` (handled via [`SvgTree::viewport`]) and
-    /// for every non-`<svg>` node.
     pub viewport: Option<SvgViewport>,
-    /// Child nodes, `Arc`-shared so clean subtrees can be reused across
-    /// incremental reflows by the layout-thread subtree cache.
+    /// Child nodes, `Arc`-shared so clean subtrees can be reused across incremental reflows by the layout-thread subtree cache.
     #[conditional_malloc_size_of]
     pub children: Vec<Arc<SvgNode>>,
-    /// The DOM node this render node was built from, as a raw `usize` address
-    /// (`OpaqueNode.0`). `None` for synthetic nodes (definition wrappers, test
-    /// fixtures). Hit-testing maps this back to a DOM node so `:hover` and
-    /// pointer events can target SVG content.
+    /// The DOM node this render node was built from, as a raw `usize` address (`OpaqueNode.0`).
     pub source_node: Option<usize>,
 }
 
@@ -80,15 +66,11 @@ pub enum Container {
     Defs,
     /// `<use>` — references another element by its `#id`.
     Use,
-    /// `<switch>` — a conditional container that renders the first child whose
-    /// `requiredExtensions` / `systemLanguage` tests pass (§5.7).
+    /// `<switch>` — a conditional container that renders the first child whose `requiredExtensions` / `systemLanguage` tests pass (§5.7).
     Switch,
     /// `<symbol>` — a re-usable viewBox'd container referenced by `<use>`.
     Symbol,
-    /// `<text>` — a logical text element whose children are the inline
-    /// `<tspan>`/bare-text runs of the line. Unlike `<g>`, the children are
-    /// ordered text runs laid out on a single baseline with cumulative
-    /// advance (each `TextSpan` carries its own `advance_offset`).
+    /// `<text>` — a logical text element whose children are the inline `<tspan>`/bare-text runs of the line.
     Text,
 }
 
@@ -132,10 +114,6 @@ impl SvgNode {
     }
 
     /// Accept a mutable visitor, traversing the tree in pre-order.
-    ///
-    /// Mutable traversal requires every subtree to be uniquely owned, so it is
-    /// only valid on a freshly built tree (before the incremental-build cache
-    /// has shared any of its subtrees).
     pub fn accept_mut(&mut self, visitor: &mut dyn SvgTreeVisitorMut) {
         let decision = visitor.visit_node_mut(self);
         match decision {

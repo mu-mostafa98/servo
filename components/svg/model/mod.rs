@@ -3,10 +3,6 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 //! Pure SVG data model.
-//!
-//! This half of the engine has **no** dependency on WebRender, vello, or the
-//! [`crate::render`] half — it only describes *what* an SVG is (elements,
-//! style, document structure, units), not *how* it is drawn.
 
 pub mod document;
 pub mod element;

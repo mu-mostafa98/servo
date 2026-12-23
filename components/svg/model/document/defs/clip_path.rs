@@ -13,18 +13,13 @@ use super::DefRef;
 /// A clip path definition collected from `<clipPath>`.
 #[derive(Debug, MallocSizeOf)]
 pub struct ClipPathDef {
-    /// The clipping region, stored as a nested node subtree so that `<g>`,
-    /// `<use>`, `<text>` and nested-`<defs>` children are not silently dropped.
+    /// The clipping region, stored as a nested node subtree so that `<g>`, `<use>`, `<text>` and nested-`<defs>` children are not silently dropped.
     pub root: SvgNode,
     /// Coordinate system for the clip path.
     pub clip_path_units: ClipPathUnits,
-    /// A `clip-path` on the `<clipPath>` element itself: the referenced clip is
-    /// applied to this definition's content (nested clipping), so the effective
-    /// clip is the intersection of the two.
+    /// A `clip-path` on the `<clipPath>` element itself: the referenced clip is applied to this definition's content (nested clipping), so the effective ...
     pub clip_path: Option<DefRef<ClipPathDef>>,
-    /// `clip-rule` on the `<clipPath>` element. `clip-rule` is an inherited
-    /// property, so this is the default rule for shapes that do not set their
-    /// own `clip-rule` (`nonzero` unless the element overrides it).
+    /// `clip-rule` on the `<clipPath>` element.
     pub clip_rule: FillRule,
 }
 
