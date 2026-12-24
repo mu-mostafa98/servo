@@ -294,6 +294,11 @@ fn resolve_use_children<'dom>(
                     if let Some(child) = Arc::get_mut(child) {
                         apply_offset(child);
                         retarget_shadow_sources(child, use_source);
+                    } else {
+                        let mut cloned = child.deep_clone();
+                        apply_offset(&mut cloned);
+                        retarget_shadow_sources(&mut cloned, use_source);
+                        *child = Arc::new(cloned);
                     }
                 }
                 return children;
@@ -332,6 +337,10 @@ fn retarget_shadow_sources_children(children: &mut [Arc<SvgNode>], source: usize
     for child in children {
         if let Some(child) = Arc::get_mut(child) {
             retarget_shadow_sources(child, source);
+        } else {
+            let mut cloned = child.deep_clone();
+            retarget_shadow_sources(&mut cloned, source);
+            *child = Arc::new(cloned);
         }
     }
 }

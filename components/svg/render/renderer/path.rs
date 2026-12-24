@@ -13,7 +13,11 @@ use vello_cpu::peniko::{ColorStop, ColorStops, Extend, Gradient, InterpolationAl
 use webrender_api::DisplayListBuilder;
 use webrender_api::units::{LayoutPoint, LayoutRect};
 
-use crate::model::document::{Defs, GradientDef, GradientUnits, SpreadMethod};
+use crate::model::document::{
+    AspectAlign, Defs, GradientDef, GradientLength, GradientUnits, MeetOrSlice, PatternContentUnits,
+    PatternDef, PatternLength, PatternUnits, SpreadMethod,
+};
+use crate::model::transform::TransformOp;
 use crate::model::element::shape::Path;
 use crate::model::style::paint_servers::PaintServer;
 use crate::model::style::{ColorInterpolation, FillParams, FillRule, LineCap, LineJoin, StrokeParams};
@@ -219,10 +223,19 @@ pub(crate) fn rasterize_bez(
     };
 
     // Phase 1 raster cache: identical shape content is rasterized once.
+    // Pattern paints are excluded because a tile depends on an arbitrary nested subtree.
+    let fill_uses_pattern = fill
+        .and_then(|f| f.paint_server.as_ref())
+        .is_some_and(|paint| paint_uses_pattern(paint, defs));
+    let stroke_uses_pattern = stroke
+        .and_then(|s| s.paint_server.as_ref())
+        .is_some_and(|paint| paint_uses_pattern(paint, defs));
     let cacheable = sink.raster_cache.is_some() &&
         complex_clips.is_empty() &&
         alpha_mask.is_none() &&
-        !subpixel_origin;
+        !subpixel_origin &&
+        !fill_uses_pattern &&
+        !stroke_uses_pattern;
     let cache_keys = cacheable.then(|| {
         raster_content_keys(
             bez,
@@ -1255,7 +1268,19 @@ fn hash_kurbo_point(hasher: &mut impl Hasher, point: &KurboPoint) {
     point.y.to_bits().hash(hasher);
 }
 
-/// Hash a paint server's identity: colors by value, gradient/pattern definitions by their `Arc` identity (definitions are rebuilt when changed, which ...
+/// Whether a paint server resolves to a pattern (which is not cacheable).
+fn paint_uses_pattern(paint: &PaintServer, defs: Defs<'_>) -> bool {
+    match paint {
+        PaintServer::Pattern(_) => true,
+        PaintServer::Ref { .. } => matches!(
+            defs.resolve_paint_server(paint),
+            Some(PaintServer::Pattern(_))
+        ),
+        _ => false,
+    }
+}
+
+/// Hash a paint server structurally: colors and definitions by value, never via pointers or `Debug` formatting.
 fn hash_paint_server(hasher: &mut impl Hasher, paint: Option<&PaintServer>, defs: Defs<'_>) {
     let Some(paint) = paint else {
         0u8.hash(hasher);
@@ -1264,43 +1289,34 @@ fn hash_paint_server(hasher: &mut impl Hasher, paint: Option<&PaintServer>, defs
     match paint {
         PaintServer::Solid(color) => {
             1u8.hash(hasher);
-            color.red.hash(hasher);
-            color.green.hash(hasher);
-            color.blue.hash(hasher);
-            color.alpha.hash(hasher);
+            hash_svg_color(hasher, color);
         },
         PaintServer::Gradient(gradient) => {
             2u8.hash(hasher);
-            format!("{gradient:?}").hash(hasher);
+            hash_gradient_def(hasher, gradient);
         },
         PaintServer::Pattern(pattern) => {
             3u8.hash(hasher);
-            format!("{pattern:?}").hash(hasher);
+            hash_pattern_def(hasher, pattern);
         },
         PaintServer::Ref { id, fallback } => {
             4u8.hash(hasher);
             id.as_str().hash(hasher);
             if let Some(color) = fallback {
-                color.red.hash(hasher);
-                color.green.hash(hasher);
-                color.blue.hash(hasher);
-                color.alpha.hash(hasher);
+                hash_svg_color(hasher, color);
             }
             match defs.resolve_paint_server(paint) {
                 Some(PaintServer::Gradient(gradient)) => {
                     5u8.hash(hasher);
-                    format!("{gradient:?}").hash(hasher);
+                    hash_gradient_def(hasher, &gradient);
                 },
                 Some(PaintServer::Pattern(pattern)) => {
                     6u8.hash(hasher);
-                    format!("{pattern:?}").hash(hasher);
+                    hash_pattern_def(hasher, &pattern);
                 },
                 Some(PaintServer::Solid(color)) => {
                     7u8.hash(hasher);
-                    color.red.hash(hasher);
-                    color.green.hash(hasher);
-                    color.blue.hash(hasher);
-                    color.alpha.hash(hasher);
+                    hash_svg_color(hasher, &color);
                 },
                 Some(PaintServer::Ref { .. }) => 8u8.hash(hasher),
                 Some(PaintServer::ContextFill) => 9u8.hash(hasher),
@@ -1310,6 +1326,216 @@ fn hash_paint_server(hasher: &mut impl Hasher, paint: Option<&PaintServer>, defs
         },
         PaintServer::ContextFill => 12u8.hash(hasher),
         PaintServer::ContextStroke => 13u8.hash(hasher),
+    }
+}
+
+fn hash_svg_color(hasher: &mut impl Hasher, color: &svgtypes::Color) {
+    color.red.hash(hasher);
+    color.green.hash(hasher);
+    color.blue.hash(hasher);
+    color.alpha.hash(hasher);
+}
+
+fn hash_gradient_length(hasher: &mut impl Hasher, length: GradientLength) {
+    match length {
+        GradientLength::Number(v) => {
+            0u8.hash(hasher);
+            v.to_bits().hash(hasher);
+        },
+        GradientLength::Percentage(v) => {
+            1u8.hash(hasher);
+            v.to_bits().hash(hasher);
+        },
+    }
+}
+
+fn hash_transform_ops(hasher: &mut impl Hasher, transforms: &[TransformOp]) {
+    transforms.len().hash(hasher);
+    for op in transforms {
+        match op {
+            TransformOp::Translate(x, y) => {
+                0u8.hash(hasher);
+                x.to_bits().hash(hasher);
+                y.to_bits().hash(hasher);
+            },
+            TransformOp::Scale(x, y) => {
+                1u8.hash(hasher);
+                x.to_bits().hash(hasher);
+                y.to_bits().hash(hasher);
+            },
+            TransformOp::Rotate(angle, cx, cy) => {
+                2u8.hash(hasher);
+                angle.to_bits().hash(hasher);
+                cx.to_bits().hash(hasher);
+                cy.to_bits().hash(hasher);
+            },
+            TransformOp::SkewX(angle) => {
+                3u8.hash(hasher);
+                angle.to_bits().hash(hasher);
+            },
+            TransformOp::SkewY(angle) => {
+                4u8.hash(hasher);
+                angle.to_bits().hash(hasher);
+            },
+            TransformOp::Matrix(m) => {
+                5u8.hash(hasher);
+                for value in m {
+                    value.to_bits().hash(hasher);
+                }
+            },
+        }
+    }
+}
+
+fn hash_gradient_common(
+    hasher: &mut impl Hasher,
+    href: Option<&str>,
+    units: GradientUnits,
+    stops: &[crate::model::document::GradientStop],
+    transform: &[TransformOp],
+    spread_method: SpreadMethod,
+    color_interpolation: ColorInterpolation,
+    explicit: &crate::model::document::GradientExplicit,
+) {
+    href.hash(hasher);
+    match units {
+        GradientUnits::ObjectBoundingBox => 0u8.hash(hasher),
+        GradientUnits::UserSpaceOnUse => 1u8.hash(hasher),
+    }
+    stops.len().hash(hasher);
+    for stop in stops {
+        stop.offset.to_bits().hash(hasher);
+        hash_svg_color(hasher, &stop.color);
+    }
+    hash_transform_ops(hasher, transform);
+    match spread_method {
+        SpreadMethod::Pad => 0u8.hash(hasher),
+        SpreadMethod::Reflect => 1u8.hash(hasher),
+        SpreadMethod::Repeat => 2u8.hash(hasher),
+    }
+    match color_interpolation {
+        ColorInterpolation::Auto => 0u8.hash(hasher),
+        ColorInterpolation::Srgb => 1u8.hash(hasher),
+        ColorInterpolation::LinearRGB => 2u8.hash(hasher),
+    }
+    explicit.x1.hash(hasher);
+    explicit.y1.hash(hasher);
+    explicit.x2.hash(hasher);
+    explicit.y2.hash(hasher);
+    explicit.cx.hash(hasher);
+    explicit.cy.hash(hasher);
+    explicit.r.hash(hasher);
+    explicit.fx.hash(hasher);
+    explicit.fy.hash(hasher);
+    explicit.fr.hash(hasher);
+    explicit.units.hash(hasher);
+    explicit.spread_method.hash(hasher);
+    explicit.transform.hash(hasher);
+    explicit.stops.hash(hasher);
+    explicit.color_interpolation.hash(hasher);
+}
+
+fn hash_gradient_def(hasher: &mut impl Hasher, gradient: &GradientDef) {
+    match gradient {
+        GradientDef::Linear(lg) => {
+            0u8.hash(hasher);
+            hash_gradient_length(hasher, lg.x1);
+            hash_gradient_length(hasher, lg.y1);
+            hash_gradient_length(hasher, lg.x2);
+            hash_gradient_length(hasher, lg.y2);
+            hash_gradient_common(
+                hasher,
+                lg.href.as_deref(),
+                lg.units,
+                &lg.stops,
+                &lg.transform,
+                lg.spread_method,
+                lg.color_interpolation,
+                &lg.explicit,
+            );
+        },
+        GradientDef::Radial(rg) => {
+            1u8.hash(hasher);
+            hash_gradient_length(hasher, rg.cx);
+            hash_gradient_length(hasher, rg.cy);
+            hash_gradient_length(hasher, rg.r);
+            hash_gradient_length(hasher, rg.fx);
+            hash_gradient_length(hasher, rg.fy);
+            hash_gradient_length(hasher, rg.fr);
+            hash_gradient_common(
+                hasher,
+                rg.href.as_deref(),
+                rg.units,
+                &rg.stops,
+                &rg.transform,
+                rg.spread_method,
+                rg.color_interpolation,
+                &rg.explicit,
+            );
+        },
+    }
+}
+
+fn hash_pattern_length(hasher: &mut impl Hasher, length: PatternLength) {
+    match length {
+        PatternLength::Number(v) => {
+            0u8.hash(hasher);
+            v.to_bits().hash(hasher);
+        },
+        PatternLength::Percentage(v) => {
+            1u8.hash(hasher);
+            v.to_bits().hash(hasher);
+        },
+    }
+}
+
+fn hash_pattern_def(hasher: &mut impl Hasher, pattern: &PatternDef) {
+    // Pattern paints are not raster-cached (see `rasterize_bez`), so the tile `root`
+    // subtree pixels never depend on this fingerprint; hash the global geometry/transform only.
+    hash_pattern_length(hasher, pattern.width);
+    hash_pattern_length(hasher, pattern.height);
+    hash_pattern_length(hasher, pattern.x);
+    hash_pattern_length(hasher, pattern.y);
+    match pattern.pattern_units {
+        PatternUnits::ObjectBoundingBox => 0u8.hash(hasher),
+        PatternUnits::UserSpaceOnUse => 1u8.hash(hasher),
+    }
+    match pattern.pattern_content_units {
+        PatternContentUnits::ObjectBoundingBox => 0u8.hash(hasher),
+        PatternContentUnits::UserSpaceOnUse => 1u8.hash(hasher),
+    }
+    hash_transform_ops(hasher, &pattern.transform);
+    match pattern.view_box {
+        Some(vb) => {
+            1u8.hash(hasher);
+            vb.min_x.get().to_bits().hash(hasher);
+            vb.min_y.get().to_bits().hash(hasher);
+            vb.width.get().to_bits().hash(hasher);
+            vb.height.get().to_bits().hash(hasher);
+        },
+        None => 0u8.hash(hasher),
+    }
+    match pattern.aspect_ratio {
+        Some(ar) => {
+            1u8.hash(hasher);
+            match ar.align {
+                AspectAlign::None => 0u8.hash(hasher),
+                AspectAlign::XMinYMin => 1u8.hash(hasher),
+                AspectAlign::XMidYMin => 2u8.hash(hasher),
+                AspectAlign::XMaxYMin => 3u8.hash(hasher),
+                AspectAlign::XMinYMid => 4u8.hash(hasher),
+                AspectAlign::XMidYMid => 5u8.hash(hasher),
+                AspectAlign::XMaxYMid => 6u8.hash(hasher),
+                AspectAlign::XMinYMax => 7u8.hash(hasher),
+                AspectAlign::XMidYMax => 8u8.hash(hasher),
+                AspectAlign::XMaxYMax => 9u8.hash(hasher),
+            }
+            match ar.meet_or_slice {
+                MeetOrSlice::Meet => 0u8.hash(hasher),
+                MeetOrSlice::Slice => 1u8.hash(hasher),
+            }
+        },
+        None => 0u8.hash(hasher),
     }
 }
 

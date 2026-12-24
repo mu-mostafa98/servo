@@ -36,8 +36,23 @@ pub struct SvgNode {
     pub source_node: Option<usize>,
 }
 
+impl SvgNode {
+    /// Deep-clone this node and all descendants, duplicating every `Arc<SvgNode>` child.
+    pub fn deep_clone(&self) -> SvgNode {
+        SvgNode {
+            id: self.id.clone(),
+            tag: self.tag.clone(),
+            style: self.style.clone(),
+            transforms: self.transforms.clone(),
+            viewport: self.viewport.clone(),
+            children: self.children.iter().map(|child| Arc::new(child.deep_clone())).collect(),
+            source_node: self.source_node,
+        }
+    }
+}
+
 /// The kind of content an [`SvgNode`] carries.
-#[derive(Debug, MallocSizeOf)]
+#[derive(Debug, Clone, MallocSizeOf)]
 pub enum SvgTag {
     Shape(Shape),
     Text(TextSpan),
@@ -58,7 +73,7 @@ impl From<Container> for SvgTag {
 }
 
 /// A container element — a node whose children form an ordered group.
-#[derive(Debug, MallocSizeOf)]
+#[derive(Debug, Clone, Copy, MallocSizeOf)]
 pub enum Container {
     Group,
     Svg,

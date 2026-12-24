@@ -110,14 +110,30 @@ fn composite_group_content(
         }
     }
 
-    let css_w = (union.width().ceil() as u16).max(1);
-    let css_h = (union.height().ceil() as u16).max(1);
-    let w = ((css_w as f32 * device_scale).ceil() as u16).max(1);
-    let h = ((css_h as f32 * device_scale).ceil() as u16).max(1);
-    if w > MAX_GROUP_COMPOSITE_DIM
-        || h > MAX_GROUP_COMPOSITE_DIM
-        || (w as u64) * (h as u64) > MAX_GROUP_COMPOSITE_PIXELS
+    let union_w = union.width();
+    let union_h = union.height();
+    if !device_scale.is_finite() ||
+        device_scale <= 0.0 ||
+        !union_w.is_finite() ||
+        !union_h.is_finite()
     {
+        return GroupComposite::NotFlat;
+    }
+    if union_w <= 0.0 || union_h <= 0.0 {
+        return GroupComposite::Empty;
+    }
+    let w_f = (union_w.ceil() * f64::from(device_scale)).ceil();
+    let h_f = (union_h.ceil() * f64::from(device_scale)).ceil();
+    if !w_f.is_finite() ||
+        !h_f.is_finite() ||
+        w_f > f64::from(MAX_GROUP_COMPOSITE_DIM) ||
+        h_f > f64::from(MAX_GROUP_COMPOSITE_DIM)
+    {
+        return GroupComposite::NotFlat;
+    }
+    let w = (w_f.max(1.0) as u16).min(MAX_GROUP_COMPOSITE_DIM);
+    let h = (h_f.max(1.0) as u16).min(MAX_GROUP_COMPOSITE_DIM);
+    if (w as u64) * (h as u64) > MAX_GROUP_COMPOSITE_PIXELS {
         return GroupComposite::NotFlat;
     }
 

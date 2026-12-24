@@ -29,6 +29,9 @@ use crate::render::traversal::compute_viewbox_transform;
 /// check instead of running kurbo::stroke on every pointer event.
 const MAX_HIT_TEST_STROKE_SEGMENTS: usize = 10_000;
 
+/// Maximum render-tree depth traversed by hit testing and local bounds.
+const MAX_HIT_TEST_DEPTH: usize = 512;
+
 /// Hit-test `point` (CSS px, relative to the root SVG viewport origin) against `tree`, returning the first hit node's [`SvgNode::source_node`].
 pub fn hit_test_svg_tree(
     tree: &SvgTree,
@@ -37,7 +40,7 @@ pub fn hit_test_svg_tree(
 ) -> Option<usize> {
     let point = Point2D::new(point.x, point.y);
     let point = apply_root_viewbox_inverse(tree, point, size)?;
-    hit_test_node(&tree.root, point, &tree.clip_paths)
+    hit_test_node(&tree.root, point, &tree.clip_paths, 0)
 }
 
 /// Map `point` from root viewport space back into the root `viewBox` user space.
@@ -78,8 +81,9 @@ fn hit_test_node(
     node: &SvgNode,
     point: Point2D<f32, ()>,
     clip_paths: &HashMap<String, Arc<ClipPathDef>>,
+    depth: usize,
 ) -> Option<usize> {
-    if !node.style.is_displayed() {
+    if depth >= MAX_HIT_TEST_DEPTH || !node.style.is_displayed() {
         return None;
     }
     // `<defs>` and `<symbol>` content is only rendered when referenced via `<use>`, never directly, so it is never a hit target.
@@ -93,13 +97,13 @@ fn hit_test_node(
     let local = local_point(node, point)?;
 
     // `clip-path` clips the element *and* its descendants, so a point outside the clip never reaches the content.
-    if !clip_allows(node, local, clip_paths) {
+    if !clip_allows(node, local, clip_paths, depth) {
         return None;
     }
 
     // Children paint on top of the parent's own content, so hit-test them first, in reverse document order (topmost sibling first).
     for child in node.children.iter().rev() {
-        if let Some(hit) = hit_test_node(child, local, clip_paths) {
+        if let Some(hit) = hit_test_node(child, local, clip_paths, depth + 1) {
             return Some(hit);
         }
     }
@@ -116,7 +120,7 @@ fn hit_test_node(
         SvgTag::Shape(shape) => shape_hit(node, shape, local, pointer_events),
         SvgTag::Text(span) => text_hit(node, span, local, pointer_events),
         SvgTag::Image(image) => image_hit(image, local, pointer_events),
-        SvgTag::Container(_) => container_hit(node, local, pointer_events),
+        SvgTag::Container(_) => container_hit(node, local, pointer_events, depth),
     };
     if hit { node.source_node } else { None }
 }
@@ -246,12 +250,13 @@ fn container_hit(
     node: &SvgNode,
     local: Point2D<f32, ()>,
     pointer_events: PointerEvents,
+    depth: usize,
 ) -> bool {
     if !pointer_events.forces_bounding_box() {
         return false;
     }
     let point = kurbo::Point::new(local.x as f64, local.y as f64);
-    let bounds = local_bounds(node).or_else(|| {
+    let bounds = local_bounds(node, depth).or_else(|| {
         let viewport = node.viewport.as_ref()?;
         Some(match &viewport.viewport.view_box {
             Some(view_box) => kurbo::Rect::new(
@@ -351,7 +356,10 @@ fn stroke_area_contains(
 }
 
 /// The local-space bounding box of a node's painted content (its own paint plus children), used for `all`/`bounding-box`/`visible` hit areas and for ...
-fn local_bounds(node: &SvgNode) -> Option<kurbo::Rect> {
+fn local_bounds(node: &SvgNode, depth: usize) -> Option<kurbo::Rect> {
+    if depth >= MAX_HIT_TEST_DEPTH {
+        return None;
+    }
     let mut bounds: Option<kurbo::Rect> = match &node.tag {
         SvgTag::Shape(shape) => shape.to_bez_path().map(|bez| bez.bounding_box()),
         SvgTag::Text(span) => text_hit_box(span),
@@ -368,7 +376,7 @@ fn local_bounds(node: &SvgNode) -> Option<kurbo::Rect> {
         SvgTag::Container(_) => None,
     };
     for child in &node.children {
-        if let Some(child_bounds) = child_bounds_in_parent(child) {
+        if let Some(child_bounds) = child_bounds_in_parent(child, depth + 1) {
             bounds = Some(match bounds {
                 Some(bounds) => bounds.union(child_bounds),
                 None => child_bounds,
@@ -379,8 +387,8 @@ fn local_bounds(node: &SvgNode) -> Option<kurbo::Rect> {
 }
 
 /// A child's `local_bounds` mapped into its parent's coordinate space (nested-viewport mapping first, then the child's transforms).
-fn child_bounds_in_parent(child: &SvgNode) -> Option<kurbo::Rect> {
-    let mut bounds = local_bounds(child)?;
+fn child_bounds_in_parent(child: &SvgNode, depth: usize) -> Option<kurbo::Rect> {
+    let mut bounds = local_bounds(child, depth)?;
     if let Some(viewport) = &child.viewport {
         if let Some(view_box) = &viewport.viewport.view_box {
             let (sx, sy, ox, oy) = compute_viewbox_transform(
@@ -477,6 +485,7 @@ fn clip_allows(
     node: &SvgNode,
     local: Point2D<f32, ()>,
     clip_paths: &HashMap<String, Arc<ClipPathDef>>,
+    depth: usize,
 ) -> bool {
     let point = kurbo::Point::new(local.x as f64, local.y as f64);
 
@@ -486,14 +495,14 @@ fn clip_allows(
         .as_ref()
         .and_then(|clip_path| clip_path.resolve(clip_paths))
     {
-        let bbox = local_bounds(node).map(to_layout_rect);
+        let bbox = local_bounds(node, depth).map(to_layout_rect);
         if !clip_def_contains(clip_def, point, bbox, clip_paths, &mut Vec::new(), 0) {
             return false;
         }
     }
 
     if let Some(basic_shape) = &node.style.basic_shape_clip {
-        let bbox = local_bounds(node).map(to_layout_rect);
+        let bbox = local_bounds(node, depth).map(to_layout_rect);
         let Some(geometry) =
             basic_shape_clip_geometry(basic_shape, LayoutPoint::new(0.0, 0.0), bbox)
         else {
@@ -652,7 +661,7 @@ mod tests {
 
     fn hit(node: &SvgNode, x: f32, y: f32) -> Option<usize> {
         let clip_paths = HashMap::new();
-        hit_test_node(node, Point2D::new(x, y), &clip_paths)
+        hit_test_node(node, Point2D::new(x, y), &clip_paths, 0)
     }
 
     #[test]
