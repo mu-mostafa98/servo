@@ -8839,6 +8839,7 @@ dependencies = [
  "data-url",
  "encoding_rs",
  "euclid",
+ "hashlink",
  "html5ever",
  "icu_casemap",
  "icu_locale_core",

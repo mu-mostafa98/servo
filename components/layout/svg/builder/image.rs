@@ -14,6 +14,7 @@ use servo_svg::resource::ResourceKey;
 use web_atoms::ns;
 
 use crate::context::{LayoutContext, ResolveImageError};
+use crate::svg::limits::MAX_GEOMETRY_LENGTH;
 use crate::svg::primitives::attrs::{get_attr, parse_length_value};
 use crate::svg::primitives::geometry::resolve_length_percentage;
 use crate::svg::primitives::viewport::parse_aspect_ratio;
@@ -155,8 +156,11 @@ fn resolve_image_size(
         Some((w, h)) if w > 0 && h > 0 => (w as f32, h as f32),
         _ => (300.0, 150.0),
     };
-    let explicit = |v: f32| (v > 0.0).then_some(v);
-    match (w_attr, h_attr) {
+    let explicit = |v: f32| (v.is_finite() && v > 0.0).then_some(v);
+    let clamp = |v: f32| -> Option<f32> {
+        (v.is_finite() && v > 0.0).then_some(v.min(MAX_GEOMETRY_LENGTH))
+    };
+    let size = match (w_attr, h_attr) {
         (Some(w), Some(h)) => Some((explicit(w)?, explicit(h)?)),
         (Some(w), None) => {
             let w = explicit(w)?;
@@ -167,7 +171,8 @@ fn resolve_image_size(
             Some((h * nw / nh, h))
         },
         (None, None) => Some((nw, nh)),
-    }
+    }?;
+    Some((clamp(size.0)?, clamp(size.1)?))
 }
 
 /// Resolve an external image URL to a raster image key + natural pixel dimensions.

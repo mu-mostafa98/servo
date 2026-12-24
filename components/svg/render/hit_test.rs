@@ -518,6 +518,8 @@ fn clip_def_contains(
 ) -> bool {
     let key = clip_def as *const ClipPathDef as usize;
     if visited.contains(&key) || depth >= MAX_CLIP_PATH_DEF_DEPTH {
+        // Intentional fail-open: cycles or over-deep chains are treated as
+        // unclipped, matching render-side clip resolution which stops descending.
         return true;
     }
     visited.push(key);

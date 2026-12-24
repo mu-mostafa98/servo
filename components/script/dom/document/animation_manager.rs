@@ -198,15 +198,14 @@ impl AnimationManager {
             .remove(&NoTrace(opaque_node));
     }
 
-    /// Returns whether `node` is an SVG element whose nearest `<svg>` ancestor is being rendered.
+    /// Returns whether `node` is inside an SVG subtree whose nearest `<svg>` ancestor is being rendered.
     fn has_rendered_svg_ancestor(node: &Node) -> bool {
-        let Some(element) = node.downcast::<Element>() else {
-            return false;
-        };
-        if !element.is_svg_element() {
+        if let Some(element) = node.downcast::<Element>() &&
+            !element.is_svg_element()
+        {
             return false;
         }
-        // The nearest `<svg>` ancestor (the root `<svg>` or a nested one — both are `SVGSVGElement`) does create a box of its own.
+        // Non-element nodes (text/comment) inside SVG also use the nearest rendered `<svg>` ancestor.
         node.ancestors()
             .find(|ancestor| ancestor.is::<SVGSVGElement>())
             .is_some_and(|svg| svg.is_being_rendered(None))

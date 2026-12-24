@@ -4,9 +4,9 @@
 
 //! Bounded cache of CPU-rasterized SVG shape pixels.
 
-use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
+use hashlink::LinkedHashMap;
 use servo_svg::{CachedRaster, RasterCache};
 
 /// Byte budget for cached raster pixels.
@@ -14,9 +14,7 @@ const RASTER_CACHE_BYTES_LIMIT: usize = 64 * 1024 * 1024;
 
 #[derive(Default)]
 struct CacheState {
-    entries: HashMap<u64, Arc<CachedRaster>>,
-    /// Insertion order for LRU eviction (front = least recently used).
-    order: VecDeque<u64>,
+    entries: LinkedHashMap<u64, Arc<CachedRaster>>,
     /// Sum of `data.len()` for every entry.
     bytes: usize,
 }
@@ -55,10 +53,7 @@ impl RasterCache for RasterCacheImpl {
     fn get(&self, key: u64) -> Option<Arc<CachedRaster>> {
         let mut state = self.state.lock().ok()?;
         let raster = state.entries.get(&key).cloned()?;
-        if let Some(position) = state.order.iter().position(|entry| *entry == key) {
-            state.order.remove(position);
-        }
-        state.order.push_back(key);
+        state.entries.to_back(&key);
         Some(raster)
     }
 
@@ -71,21 +66,14 @@ impl RasterCache for RasterCacheImpl {
         };
         if let Some(previous) = state.entries.remove(&key) {
             state.bytes = state.bytes.saturating_sub(previous.data.len());
-            if let Some(position) = state.order.iter().position(|entry| *entry == key) {
-                state.order.remove(position);
-            }
         }
         state.bytes += raster.data.len();
         state.entries.insert(key, raster);
-        state.order.push_back(key);
-
-        while state.bytes > self.bytes_limit && !state.order.is_empty() {
-            let Some(oldest) = state.order.pop_front() else {
+        while state.bytes > self.bytes_limit {
+            let Some((_oldest, entry)) = state.entries.pop_front() else {
                 break;
             };
-            if let Some(entry) = state.entries.remove(&oldest) {
-                state.bytes = state.bytes.saturating_sub(entry.data.len());
-            }
+            state.bytes = state.bytes.saturating_sub(entry.data.len());
         }
     }
 }
