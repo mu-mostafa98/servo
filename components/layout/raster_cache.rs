@@ -63,6 +63,9 @@ impl RasterCache for RasterCacheImpl {
     }
 
     fn put(&self, key: u64, raster: Arc<CachedRaster>) {
+        if raster.data.len() > self.bytes_limit {
+            return;
+        }
         let Ok(mut state) = self.state.lock() else {
             return;
         };
@@ -76,7 +79,7 @@ impl RasterCache for RasterCacheImpl {
         state.entries.insert(key, raster);
         state.order.push_back(key);
 
-        while state.bytes > self.bytes_limit && state.order.len() > 1 {
+        while state.bytes > self.bytes_limit && !state.order.is_empty() {
             let Some(oldest) = state.order.pop_front() else {
                 break;
             };

@@ -27,6 +27,9 @@ use crate::render::renderer::path::{
 use crate::render::renderer::transform::compute_transform_matrix;
 use crate::{RasterSink, RasterizedImage};
 
+const MAX_GROUP_COMPOSITE_DIM: u16 = 4096;
+const MAX_GROUP_COMPOSITE_PIXELS: u64 = 4_194_304;
+
 /// One content leaf of a flattened subtree, ready to composite into a shared pixmap.
 pub(crate) struct GroupLeaf {
     bez: BezPath,
@@ -111,6 +114,12 @@ fn composite_group_content(
     let css_h = (union.height().ceil() as u16).max(1);
     let w = ((css_w as f32 * device_scale).ceil() as u16).max(1);
     let h = ((css_h as f32 * device_scale).ceil() as u16).max(1);
+    if w > MAX_GROUP_COMPOSITE_DIM
+        || h > MAX_GROUP_COMPOSITE_DIM
+        || (w as u64) * (h as u64) > MAX_GROUP_COMPOSITE_PIXELS
+    {
+        return GroupComposite::NotFlat;
+    }
 
     let rgba = render_leaves(
         &leaves,

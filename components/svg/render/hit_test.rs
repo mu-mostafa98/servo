@@ -18,7 +18,7 @@ use crate::model::element::text::TextSpan;
 use crate::model::element::{Container, SvgNode, SvgTag};
 use crate::model::style::paint::{LineCap, LineJoin};
 use crate::model::style::{FillRule, PointerEvents};
-use crate::render::effects::clip::leaf_clip_geometry;
+use crate::render::effects::clip::{MAX_CLIP_PATH_DEF_DEPTH, leaf_clip_geometry};
 use crate::render::geometry::{
     ClipGeometry, ClipSpace, basic_shape_clip_geometry, clip_geometry_to_complex_clip,
 };
@@ -474,7 +474,7 @@ fn clip_allows(
         .and_then(|clip_path| clip_path.resolve(clip_paths))
     {
         let bbox = local_bounds(node).map(to_layout_rect);
-        if !clip_def_contains(clip_def, point, bbox, clip_paths) {
+        if !clip_def_contains(clip_def, point, bbox, clip_paths, &mut Vec::new(), 0) {
             return false;
         }
     }
@@ -500,13 +500,21 @@ fn clip_def_contains(
     point: kurbo::Point,
     bbox: Option<LayoutRect>,
     clip_paths: &HashMap<String, Arc<ClipPathDef>>,
+    visited: &mut Vec<usize>,
+    depth: usize,
 ) -> bool {
+    let key = clip_def as *const ClipPathDef as usize;
+    if visited.contains(&key) || depth >= MAX_CLIP_PATH_DEF_DEPTH {
+        return true;
+    }
+    visited.push(key);
     if let Some(nested) = clip_def
         .clip_path
         .as_ref()
         .and_then(|clip_path| clip_path.resolve(clip_paths)) &&
-        !clip_def_contains(nested, point, bbox, clip_paths)
+        !clip_def_contains(nested, point, bbox, clip_paths, visited, depth + 1)
     {
+        visited.pop();
         return false;
     }
 
@@ -528,6 +536,7 @@ fn clip_def_contains(
         }
     });
 
+    visited.pop();
     has_geometry && hit
 }
 

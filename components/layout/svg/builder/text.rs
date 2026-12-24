@@ -794,10 +794,11 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
             let mut consumed = 0usize;
             for glyph_info in shaped.glyphs() {
                 let count = usize::from(glyph_info.character_count()).max(1);
+                let last_char = chars.len().saturating_sub(1);
                 let char_idx = if is_rtl_run {
-                    seg_char_start + (e - s).saturating_sub(1 + consumed)
+                    (seg_char_start + (e - s).saturating_sub(1 + consumed)).min(last_char)
                 } else {
-                    (seg_char_start + consumed).min(chars.len() - 1)
+                    (seg_char_start + consumed).min(last_char)
                 };
                 consumed += count;
                 // `x[0]`/`y[0]` are the span origin, already folded into `cur_x`/`cur_y` above — do not re-apply them per glyph.
@@ -818,7 +819,7 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
                     y: cur_y - origin_y + baseline_shift,
                     advance,
                     glyph_id,
-                    character: chars[char_idx],
+                    character: chars.get(char_idx).copied().unwrap_or('\u{fffd}'),
                     font_instance_key: Some(key),
                     outline,
                 });

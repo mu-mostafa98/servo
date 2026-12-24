@@ -25,6 +25,9 @@ use crate::{CachedRaster, RasterSink, RasterizedImage};
 
 /// Maximum pixmap size (in device pixels) for a cacheable uncropped raster.
 const MAX_UNCROPPED_RASTER_PIXELS: f64 = 4_194_304.0;
+/// Hard caps applied to every CPU raster before allocation (even when uncropped/clipped).
+const MAX_RASTER_DIM: u16 = 4096;
+const MAX_RASTER_PIXELS: u64 = 4_194_304;
 
 /// Tolerance for flattening bezier curves into line segments.
 const FLATTEN_TOLERANCE: f64 = 0.1;
@@ -1030,6 +1033,12 @@ fn raster_geometry(
             css_h as f32,
         )
     };
+    if w > MAX_RASTER_DIM ||
+        h > MAX_RASTER_DIM ||
+        (w as u64) * (h as u64) > MAX_RASTER_PIXELS
+    {
+        return None;
+    }
     Some((
         bez_scaled,
         RasterGeometry {
@@ -1201,11 +1210,11 @@ fn hash_paint_server(hasher: &mut impl Hasher, paint: Option<&PaintServer>, defs
         },
         PaintServer::Gradient(gradient) => {
             2u8.hash(hasher);
-            (std::sync::Arc::as_ptr(gradient) as usize).hash(hasher);
+            format!("{gradient:?}").hash(hasher);
         },
         PaintServer::Pattern(pattern) => {
             3u8.hash(hasher);
-            (std::sync::Arc::as_ptr(pattern) as usize).hash(hasher);
+            format!("{pattern:?}").hash(hasher);
         },
         PaintServer::Ref { id, fallback } => {
             4u8.hash(hasher);
@@ -1219,11 +1228,11 @@ fn hash_paint_server(hasher: &mut impl Hasher, paint: Option<&PaintServer>, defs
             match defs.resolve_paint_server(paint) {
                 Some(PaintServer::Gradient(gradient)) => {
                     5u8.hash(hasher);
-                    (std::sync::Arc::as_ptr(&gradient) as usize).hash(hasher);
+                    format!("{gradient:?}").hash(hasher);
                 },
                 Some(PaintServer::Pattern(pattern)) => {
                     6u8.hash(hasher);
-                    (std::sync::Arc::as_ptr(&pattern) as usize).hash(hasher);
+                    format!("{pattern:?}").hash(hasher);
                 },
                 Some(PaintServer::Solid(color)) => {
                     7u8.hash(hasher);

@@ -18,6 +18,10 @@ use crate::render::geometry::{
 };
 use crate::render::renderer::clip_chain_option;
 
+/// Maximum nesting depth for chained `<clipPath>` definitions (guards against
+/// non-cyclic deep chains built via the DOM API).
+pub(crate) const MAX_CLIP_PATH_DEF_DEPTH: usize = 512;
+
 
 /// Resolve a clip/mask leaf (shape, text run, or image) to clip geometry.
 pub(crate) fn leaf_clip_geometry(
@@ -123,6 +127,7 @@ pub(crate) fn resolve_node_clip_path(
             defs,
             &mut complex,
             &mut Vec::new(),
+            0,
         );
         return (current_chain, complex);
     }
@@ -152,9 +157,10 @@ fn resolve_clip_path_def(
     defs: Defs<'_>,
     complex: &mut Vec<ComplexClip>,
     visited: &mut Vec<usize>,
+    depth: usize,
 ) -> ClipChainId {
     let key = clip_def as *const ClipPathDef as usize;
-    if visited.contains(&key) {
+    if visited.contains(&key) || depth >= MAX_CLIP_PATH_DEF_DEPTH {
         return current_chain;
     }
     visited.push(key);
@@ -174,6 +180,7 @@ fn resolve_clip_path_def(
             defs,
             complex,
             visited,
+            depth + 1,
         );
     }
 
