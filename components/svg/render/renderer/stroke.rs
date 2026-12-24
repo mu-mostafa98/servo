@@ -584,8 +584,8 @@ pub(crate) fn stroke_rect(
                     mode: ClipMode::Clip,
                 },
             );
-            let inner_radii = deflate_radii(r, bounds.size().width, bounds.size().height);
-            let inner_bounds = deflate_rect(outer_bounds, bounds.size().width, bounds.size().height);
+            let inner_radii = deflate_radii(r, stroke_width_x, stroke_width_y);
+            let inner_bounds = deflate_rect(outer_bounds, stroke_width_x, stroke_width_y);
             let inner_clip = ctx.wr.define_clip_rounded_rect(
                 ctx.spatial_id,
                 ComplexClipRegion {

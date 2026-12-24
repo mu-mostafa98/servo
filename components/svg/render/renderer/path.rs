@@ -467,9 +467,7 @@ pub(crate) fn rasterize_bez(
         }
     }
 
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    rgba.hash(&mut hasher);
-    let hash = hasher.finish();
+    let hash = crate::hash_pixel_bytes(&rgba);
 
     // Store the pixels for reuse (Phase 1 raster cache), sharing the same allocation with the image-cache upload below.
     let data = std::sync::Arc::new(rgba);

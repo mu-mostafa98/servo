@@ -133,6 +133,13 @@ fn component_transfer_data(ct: &ComponentTransfer) -> FilterData {
 
 /// The node's axis-aligned bounding box in local coordinates, used to resolve `objectBoundingBox`-relative regions (filter region, clip-path and mask ...
 pub(crate) fn node_local_bounds(node: &SvgNode) -> LayoutRect {
+    node_local_bounds_at_depth(node, 0)
+}
+
+fn node_local_bounds_at_depth(node: &SvgNode, depth: usize) -> LayoutRect {
+    if depth >= crate::model::element::MAX_SVG_TREE_DEPTH {
+        return LayoutRect::zero();
+    }
     match &node.tag {
         SvgTag::Shape(shape) => shape.local_bounds(),
         SvgTag::Text(span) => {
@@ -153,7 +160,7 @@ pub(crate) fn node_local_bounds(node: &SvgNode) -> LayoutRect {
         SvgTag::Container(_) => {
             let mut bounds: Option<LayoutRect> = None;
             for child in &node.children {
-                let cb = node_local_bounds(child);
+                let cb = node_local_bounds_at_depth(child, depth + 1);
                 if cb.size().width > 0.0 || cb.size().height > 0.0 {
                     bounds = Some(match bounds {
                         Some(b) => b.union(&cb),

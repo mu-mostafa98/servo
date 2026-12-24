@@ -1859,7 +1859,7 @@ pub(crate) struct Sink {
     custom_element_reaction_stack: Rc<CustomElementReactionStack>,
     /// Number of elements created so far; once past [`MAX_PARSE_ELEMENT_COUNT`] the sink drops further inserts so the DOM stays bounded.
     element_count: Cell<usize>,
-    /// Set once a resource-exhaustion limit is exceeded; further inserts are dropped rather than appended.
+    /// Set once the element-count limit is exceeded; further inserts are dropped rather than appended.
     over_limit: Cell<bool>,
 }
 
@@ -2037,7 +2037,7 @@ impl TreeSink for Sink {
             .expect("append_before_sibling called on node without parent");
 
         if exceeds_max_parse_depth(&parent, &*cx) {
-            self.over_limit.set(true);
+            // Drop only this over-deep insertion; shallow siblings later in the document must still parse.
             return;
         }
 
@@ -2076,7 +2076,7 @@ impl TreeSink for Sink {
         let cx = &mut cx;
 
         if exceeds_max_parse_depth(parent, &*cx) {
-            self.over_limit.set(true);
+            // Drop only this over-deep insertion; shallow siblings later in the document must still parse.
             return;
         }
 

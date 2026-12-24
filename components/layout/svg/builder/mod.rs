@@ -121,8 +121,35 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         Some(Arc::new(tree))
     }
 
-    /// Recursively build a render node from a DOM node.
+    /// Recursively build a render node from a DOM node, bounding adversarial DOM-depth recursion.
     fn build_render_node(
+        &self,
+        node: ServoLayoutNode<'dom>,
+        root_node: ServoLayoutNode<'dom>,
+        state: &mut resolve::ResolveState,
+        inherited: Option<&NodeStyle>,
+        inherited_color: Option<SvgColor>,
+        vw: f32,
+        vh: f32,
+    ) -> Option<(Arc<SvgNode>, CrossRef)> {
+        if state.build_depth >= servo_svg::element::MAX_SVG_TREE_DEPTH {
+            return None;
+        }
+        state.build_depth += 1;
+        let result = self.build_render_node_inner(
+            node,
+            root_node,
+            state,
+            inherited,
+            inherited_color,
+            vw,
+            vh,
+        );
+        state.build_depth -= 1;
+        result
+    }
+
+    fn build_render_node_inner(
         &self,
         node: ServoLayoutNode<'dom>,
         root_node: ServoLayoutNode<'dom>,

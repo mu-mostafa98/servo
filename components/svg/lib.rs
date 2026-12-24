@@ -14,6 +14,18 @@ pub use model::{document, element, error, geometry, resource, style, transform, 
 pub use render::renderer::gradient::color_at_t_with_space;
 pub use render::hit_test::hit_test_svg_tree;
 pub use render::traversal::render_svg_tree;
+
+/// Process-wide randomized hasher state for raster pixel content keys.
+static PIXEL_HASH_STATE: std::sync::LazyLock<std::collections::hash_map::RandomState> =
+    std::sync::LazyLock::new(std::collections::hash_map::RandomState::new);
+
+/// Hash a raster's pixel bytes with a process-randomized SipHash key.
+pub(crate) fn hash_pixel_bytes(pixels: &[u8]) -> u64 {
+    use std::hash::{BuildHasher, Hash, Hasher};
+    let mut hasher = PIXEL_HASH_STATE.build_hasher();
+    pixels.hash(&mut hasher);
+    hasher.finish()
+}
 use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSize};
 use webrender_api::{
     AlphaType, ClipChainId, ColorF, CommonItemProperties, DisplayListBuilder, ExtendMode,

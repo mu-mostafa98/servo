@@ -78,6 +78,7 @@ pub fn render_svg_tree(
         None,
         &[],
         defs,
+        0,
     );
 
     if pop_frame {
@@ -198,8 +199,9 @@ fn render_node(
     inherited_mask: Option<ResolvedMask>,
     inherited_complex_clips: &[ComplexClip],
     defs: Defs<'_>,
+    depth: usize,
 ) {
-    if !node.style.is_displayed() {
+    if depth >= crate::model::element::MAX_SVG_TREE_DEPTH || !node.style.is_displayed() {
         return;
     }
 
@@ -407,6 +409,7 @@ fn render_node(
             mask,
             &complex_clips,
             defs,
+            depth,
         );
 
         if container_filter_pushed {
@@ -1412,6 +1415,7 @@ fn recurse_children(
     inherited_mask: Option<ResolvedMask>,
     inherited_complex_clips: &[ComplexClip],
     defs: Defs<'_>,
+    depth: usize,
 ) {
     // <defs> and <symbol> children are only rendered when referenced via <use>, never directly during tree traversal.
     if matches!(
@@ -1438,6 +1442,7 @@ fn recurse_children(
             inherited_mask.clone(),
             inherited_complex_clips,
             defs,
+            depth + 1,
         );
     }
 }

@@ -11,7 +11,7 @@ use html5ever::{LocalName, local_name};
 use layout_api::{LayoutElement, LayoutNode};
 use script::layout_dom::{ServoLayoutElement, ServoLayoutNode};
 use servo_svg::document::{SvgViewport, ViewportInfo};
-use servo_svg::element::{Container, SvgNode, SvgTag};
+use servo_svg::element::{Container, MAX_SVG_TREE_DEPTH, SvgNode, SvgTag};
 use servo_svg::style::NodeStyle;
 use servo_svg::transform::TransformOp;
 use servo_svg::units::Length;
@@ -32,6 +32,8 @@ pub(crate) struct ResolveState {
     pub(crate) use_depth: usize,
     /// Build-work budget consumed so far — a generous global cap on the total number of nodes materialized, which bounds exponential fan-out and other ...
     pub(crate) nodes: usize,
+    /// Current recursive `build_render_node` depth.
+    pub(crate) build_depth: usize,
 }
 
 /// Maximum nested `<use>` reference depth before expansion is cut off.
@@ -231,9 +233,8 @@ fn resolve_use_children<'dom>(
 
     let result = target_build
         .map(|(target_node, _cross_ref)| {
-            // Shadow content is always freshly built (never cached) because it is produced with `inherited = Some(use_style)`, so the subtree is still uniquely ...
-            let target_node =
-                Arc::try_unwrap(target_node).expect("`<use>` shadow content is uniquely owned");
+            // Shadow content is normally freshly built, but fall back to a bounded deep clone if another Arc reference exists instead of panicking.
+            let target_node = Arc::try_unwrap(target_node).unwrap_or_else(|shared| shared.deep_clone());
 
             // Shared helper: apply `<use>` x/y offset as a translate transform.
             let apply_offset = |node: &mut SvgNode| {
@@ -295,9 +296,9 @@ fn resolve_use_children<'dom>(
                         apply_offset(child);
                         retarget_shadow_sources(child, use_source);
                     } else {
-                        let mut cloned = child.deep_clone();
+                        let mut cloned = child.deep_clone_at_depth(1);
                         apply_offset(&mut cloned);
-                        retarget_shadow_sources(&mut cloned, use_source);
+                        retarget_shadow_sources_at_depth(&mut cloned, use_source, 1);
                         *child = Arc::new(cloned);
                     }
                 }
@@ -329,17 +330,35 @@ fn resolve_use_children<'dom>(
 
 /// Retarget every node in a `<use>` shadow tree to the `<use>` element.
 fn retarget_shadow_sources(node: &mut SvgNode, source: usize) {
+    retarget_shadow_sources_at_depth(node, source, 0);
+}
+
+fn retarget_shadow_sources_at_depth(node: &mut SvgNode, source: usize, depth: usize) {
     node.source_node = Some(source);
-    retarget_shadow_sources_children(&mut node.children, source);
+    if depth >= MAX_SVG_TREE_DEPTH {
+        return;
+    }
+    retarget_shadow_sources_children_at_depth(&mut node.children, source, depth + 1);
 }
 
 fn retarget_shadow_sources_children(children: &mut [Arc<SvgNode>], source: usize) {
+    retarget_shadow_sources_children_at_depth(children, source, 1);
+}
+
+fn retarget_shadow_sources_children_at_depth(
+    children: &mut [Arc<SvgNode>],
+    source: usize,
+    depth: usize,
+) {
+    if depth > MAX_SVG_TREE_DEPTH {
+        return;
+    }
     for child in children {
         if let Some(child) = Arc::get_mut(child) {
-            retarget_shadow_sources(child, source);
+            retarget_shadow_sources_at_depth(child, source, depth);
         } else {
-            let mut cloned = child.deep_clone();
-            retarget_shadow_sources(&mut cloned, source);
+            let mut cloned = child.deep_clone_at_depth(depth);
+            retarget_shadow_sources_at_depth(&mut cloned, source, depth);
             *child = Arc::new(cloned);
         }
     }

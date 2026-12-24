@@ -840,17 +840,28 @@ fn render_linear(
     let (gx1, gy1, gx2, gy2, norm_origin_x, norm_origin_y, inv_scale_x, inv_scale_y) =
         match lg.units {
             GradientUnits::ObjectBoundingBox => {
-                let (gx1, gy1, gx2, gy2) = object_bbox_linear_fractions(lg);
-                (
-                    gx1,
-                    gy1,
-                    gx2,
-                    gy2,
-                    geometry_bounds.min.x,
-                    geometry_bounds.min.y,
-                    1.0 / geometry_bounds.size().width,
-                    1.0 / geometry_bounds.size().height,
-                )
+                let size = geometry_bounds.size();
+                if size.width.is_finite() &&
+                    size.height.is_finite() &&
+                    size.width.abs() > ZERO_LENGTH_EPSILON &&
+                    size.height.abs() > ZERO_LENGTH_EPSILON
+                {
+                    let (gx1, gy1, gx2, gy2) = object_bbox_linear_fractions(lg);
+                    (
+                        gx1,
+                        gy1,
+                        gx2,
+                        gy2,
+                        geometry_bounds.min.x,
+                        geometry_bounds.min.y,
+                        1.0 / size.width,
+                        1.0 / size.height,
+                    )
+                } else {
+                    // Degenerate reference box: fall back to absolute coordinates instead of dividing by zero.
+                    let (start, end) = resolve_linear_geometry(lg, geometry_bounds, ctx);
+                    (start.x, start.y, end.x, end.y, 0.0, 0.0, 1.0, 1.0)
+                }
             },
             GradientUnits::UserSpaceOnUse => {
                 let (start, end) = resolve_linear_geometry(lg, geometry_bounds, ctx);

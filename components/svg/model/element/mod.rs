@@ -36,16 +36,33 @@ pub struct SvgNode {
     pub source_node: Option<usize>,
 }
 
+/// Maximum render-tree depth traversed by recursive passes (matching the parser limit).
+pub const MAX_SVG_TREE_DEPTH: usize = 512;
+
 impl SvgNode {
     /// Deep-clone this node and all descendants, duplicating every `Arc<SvgNode>` child.
     pub fn deep_clone(&self) -> SvgNode {
+        self.deep_clone_at_depth(0)
+    }
+
+    /// Deep-clone with an existing traversal depth; stops cloning subtrees once
+    /// [`MAX_SVG_TREE_DEPTH`] is reached and keeps shared `Arc` children instead.
+    pub fn deep_clone_at_depth(&self, depth: usize) -> SvgNode {
+        let children = if depth >= MAX_SVG_TREE_DEPTH {
+            self.children.clone()
+        } else {
+            self.children
+                .iter()
+                .map(|child| Arc::new(child.deep_clone_at_depth(depth + 1)))
+                .collect()
+        };
         SvgNode {
             id: self.id.clone(),
             tag: self.tag.clone(),
             style: self.style.clone(),
             transforms: self.transforms.clone(),
             viewport: self.viewport.clone(),
-            children: self.children.iter().map(|child| Arc::new(child.deep_clone())).collect(),
+            children,
             source_node: self.source_node,
         }
     }

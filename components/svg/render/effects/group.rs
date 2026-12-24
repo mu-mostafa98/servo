@@ -6,7 +6,6 @@
 
 use euclid::Transform2D;
 use kurbo::{BezPath, Rect, Shape as _};
-use std::hash::{Hash, Hasher};
 use vello_cpu::kurbo::Affine;
 use vello_cpu::peniko::Fill;
 use webrender_api::units::{LayoutPoint, LayoutRect};
@@ -167,9 +166,7 @@ fn emit_group_composite(
     let GroupComposite::Ready { x, y, w, h, rgba } = composite else {
         return;
     };
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    rgba.hash(&mut hasher);
-    let hash = hasher.finish();
+    let hash = crate::hash_pixel_bytes(&rgba);
 
     sink.emit(
         wr,
@@ -503,6 +500,22 @@ pub(crate) fn collect_leaves(
     flat: &mut bool,
     leaves: &mut Vec<GroupLeaf>,
 ) {
+    collect_leaves_at_depth(node, accumulated, inherited_opacity, defs, flat, leaves, 0);
+}
+
+fn collect_leaves_at_depth(
+    node: &SvgNode,
+    accumulated: Transform2D<f32, (), ()>,
+    inherited_opacity: f32,
+    defs: Defs<'_>,
+    flat: &mut bool,
+    leaves: &mut Vec<GroupLeaf>,
+    depth: usize,
+) {
+    if depth >= crate::model::element::MAX_SVG_TREE_DEPTH {
+        *flat = false;
+        return;
+    }
     if !node.style.is_displayed() || !node.style.is_visible() {
         return;
     }
@@ -587,7 +600,7 @@ pub(crate) fn collect_leaves(
         SvgTag::Container(Container::Defs) => {},
         SvgTag::Container(_) => {
             for child in &node.children {
-                collect_leaves(child, accumulated, opacity, defs, flat, leaves);
+                collect_leaves_at_depth(child, accumulated, opacity, defs, flat, leaves, depth + 1);
             }
         },
     }
