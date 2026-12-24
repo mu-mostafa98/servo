@@ -32,6 +32,40 @@ const MAX_RASTER_PIXELS: u64 = 4_194_304;
 /// Tolerance for flattening bezier curves into line segments.
 const FLATTEN_TOLERANCE: f64 = 0.1;
 
+/// Hashes into two independent 64-bit fingerprints in one pass (SipHash + FNV-1a)
+/// so cache keys are verified against collisions before reuse.
+struct DualHasher {
+    primary: std::collections::hash_map::DefaultHasher,
+    secondary: u64,
+}
+
+impl DualHasher {
+    fn new() -> Self {
+        Self {
+            primary: std::collections::hash_map::DefaultHasher::new(),
+            secondary: 0xcbf2_9ce4_8422_2325,
+        }
+    }
+
+    fn secondary(&self) -> u64 {
+        self.secondary
+    }
+}
+
+impl Hasher for DualHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        self.primary.write(bytes);
+        for &b in bytes {
+            self.secondary ^= u64::from(b);
+            self.secondary = self.secondary.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+
+    fn finish(&self) -> u64 {
+        self.primary.finish()
+    }
+}
+
 /// A resolved paint for rasterization — either a solid color or a gradient.
 pub(crate) enum ResolvedPaint {
     Solid(AlphaColor<Srgb>),
@@ -189,8 +223,8 @@ pub(crate) fn rasterize_bez(
         complex_clips.is_empty() &&
         alpha_mask.is_none() &&
         !subpixel_origin;
-    let cache_key = cacheable.then(|| {
-        raster_content_key(
+    let cache_keys = cacheable.then(|| {
+        raster_content_keys(
             bez,
             fill,
             stroke,
@@ -207,11 +241,12 @@ pub(crate) fn rasterize_bez(
             geometry.cropped,
         )
     });
-    if let (Some(cache), Some(key)) = (sink.raster_cache, cache_key) &&
+    if let (Some(cache), Some((key, key_check))) = (sink.raster_cache, cache_keys) &&
         let Some(cached) = cache.get(key) &&
         cached.width == u32::from(geometry.width) &&
         cached.height == u32::from(geometry.height) &&
-        cached.scale == scale
+        cached.scale == scale &&
+        cached.key_check == key_check
     {
         sink.emit(
             wr,
@@ -425,7 +460,7 @@ pub(crate) fn rasterize_bez(
 
     // Store the pixels for reuse (Phase 1 raster cache), sharing the same allocation with the image-cache upload below.
     let data = std::sync::Arc::new(rgba);
-    if let (Some(cache), Some(key)) = (sink.raster_cache, cache_key) {
+    if let (Some(cache), Some((key, key_check))) = (sink.raster_cache, cache_keys) {
         cache.put(
             key,
             std::sync::Arc::new(CachedRaster {
@@ -433,6 +468,7 @@ pub(crate) fn rasterize_bez(
                 height: raster_h,
                 scale,
                 content_hash: hash,
+                key_check,
                 data: std::sync::Arc::clone(&data),
             }),
         );
@@ -1057,6 +1093,7 @@ fn raster_geometry(
 
 /// Content fingerprint for the raster cache.
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 fn raster_content_key(
     bez: &BezPath,
     fill: Option<&FillParams>,
@@ -1073,7 +1110,31 @@ fn raster_content_key(
     svg_origin: &LayoutPoint,
     cropped: bool,
 ) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    raster_content_keys(
+        bez, fill, stroke, node_opacity, viewbox_scale, scale, node_xform,
+        non_scaling_stroke, path_length, shape_ci, defs, clip_rect, svg_origin,
+        cropped,
+    )
+    .0
+}
+
+fn raster_content_keys(
+    bez: &BezPath,
+    fill: Option<&FillParams>,
+    stroke: Option<&StrokeParams>,
+    node_opacity: f32,
+    viewbox_scale: (f32, f32),
+    scale: f32,
+    node_xform: Transform2D<f32, (), ()>,
+    non_scaling_stroke: bool,
+    path_length: Option<f32>,
+    shape_ci: ColorInterpolation,
+    defs: Defs<'_>,
+    clip_rect: Option<LayoutRect>,
+    svg_origin: &LayoutPoint,
+    cropped: bool,
+) -> (u64, u64) {
+    let mut hasher = DualHasher::new();
 
     for element in bez.elements() {
         match element {
@@ -1186,7 +1247,7 @@ fn raster_content_key(
     }
     .hash(&mut hasher);
 
-    hasher.finish()
+    (hasher.finish(), hasher.secondary())
 }
 
 fn hash_kurbo_point(hasher: &mut impl Hasher, point: &KurboPoint) {

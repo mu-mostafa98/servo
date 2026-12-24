@@ -62,6 +62,8 @@ pub(crate) fn lerp_color_linear(a: &ColorF, b: &ColorF, t: f32) -> ColorF {
 
 /// Number of sRGB samples generated for each stop interval when approximating linear-light interpolation with a backend that can only interpolate in sRGB.
 const LINEAR_RGB_SUBDIVISIONS: usize = 128;
+/// Upper bound on the expanded sRGB-approximation stop list.
+const MAX_EXPANDED_GRADIENT_STOPS: usize = 4096;
 
 /// Expand a gradient's stops so that interpolating them in sRGB reproduces linear-light (`linearRGB`) interpolation.
 pub(crate) fn stops_for_srgb_interpolation(
@@ -75,7 +77,26 @@ pub(crate) fn stops_for_srgb_interpolation(
             .collect();
     }
 
-    let mut out = Vec::with_capacity(stops.len().saturating_mul(LINEAR_RGB_SUBDIVISIONS + 1));
+    let pairs = stops.len().saturating_sub(1);
+    let max_subdivisions = if pairs == 0 {
+        0
+    } else {
+        MAX_EXPANDED_GRADIENT_STOPS
+            .saturating_sub(stops.len())
+            .checked_div(pairs)
+            .unwrap_or(0)
+    };
+    let subdivisions = LINEAR_RGB_SUBDIVISIONS.min(max_subdivisions);
+    if subdivisions == 0 {
+        return stops
+            .iter()
+            .map(|s| (s.offset, to_colorf(&s.color)))
+            .collect();
+    }
+    let capacity = stops
+        .len()
+        .saturating_add(pairs.saturating_mul(subdivisions));
+    let mut out = Vec::with_capacity(capacity);
     let Some(first) = stops.first() else {
         return out;
     };
@@ -89,8 +110,8 @@ pub(crate) fn stops_for_srgb_interpolation(
             out.push((b.offset, cb));
             continue;
         }
-        for step in 1..=LINEAR_RGB_SUBDIVISIONS {
-            let t = step as f32 / LINEAR_RGB_SUBDIVISIONS as f32;
+        for step in 1..=subdivisions {
+            let t = step as f32 / subdivisions as f32;
             out.push((a.offset + range * t, lerp_color_linear(&ca, &cb, t)));
         }
     }
@@ -499,22 +520,35 @@ pub(crate) fn object_bbox_linear_endpoints(
     bw: f32,
     bh: f32,
 ) -> (f32, f32, f32, f32) {
+    let fallback = (bx + x1 * bw, by + y1 * bh, bx + x2 * bw, by + y2 * bh);
     let dx = x2 - x1;
     let dy = y2 - y1;
     let len_sq = dx * dx + dy * dy;
-    // Degenerate vector: fall back to the plain scaled endpoints; the caller handles the degenerate gradient.
-    if len_sq <= ZERO_LENGTH_EPSILON {
-        return (bx + x1 * bw, by + y1 * bh, bx + x2 * bw, by + y2 * bh);
+    if !len_sq.is_finite() || len_sq <= ZERO_LENGTH_EPSILON {
+        return fallback;
+    }
+    if !bw.is_finite()
+        || !bh.is_finite()
+        || bw.abs() <= ZERO_LENGTH_EPSILON
+        || bh.abs() <= ZERO_LENGTH_EPSILON
+    {
+        return fallback;
     }
     // The normalized-space projection is an affine function of the absolute point: t(P) = A·P + C.
     let ax = dx / (bw * len_sq);
     let ay = dy / (bh * len_sq);
     let c = -(bx * ax + by * ay) - (x1 * dx + y1 * dy) / len_sq;
     let a_len_sq = ax * ax + ay * ay;
+    if !a_len_sq.is_finite() || a_len_sq <= ZERO_LENGTH_EPSILON {
+        return fallback;
+    }
     let ddx = ax / a_len_sq;
     let ddy = ay / a_len_sq;
     let sx = -c * ddx;
     let sy = -c * ddy;
+    if !sx.is_finite() || !sy.is_finite() || !ddx.is_finite() || !ddy.is_finite() {
+        return fallback;
+    }
     (sx, sy, sx + ddx, sy + ddy)
 }
 

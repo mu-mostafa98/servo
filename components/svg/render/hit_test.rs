@@ -25,6 +25,10 @@ use crate::render::geometry::{
 use crate::render::renderer::transform::compute_transform_matrix;
 use crate::render::traversal::compute_viewbox_transform;
 
+/// Above this segment count, stroke hit-testing degrades to a bounding-box
+/// check instead of running kurbo::stroke on every pointer event.
+const MAX_HIT_TEST_STROKE_SEGMENTS: usize = 10_000;
+
 /// Hit-test `point` (CSS px, relative to the root SVG viewport origin) against `tree`, returning the first hit node's [`SvgNode::source_node`].
 pub fn hit_test_svg_tree(
     tree: &SvgTree,
@@ -308,6 +312,15 @@ fn stroke_area_contains(
         };
     if width <= 0.0 {
         return false;
+    }
+
+    if bez.elements().len() > MAX_HIT_TEST_STROKE_SEGMENTS {
+        let bbox = bez.bounding_box();
+        let pad = (width as f64) * 0.5 * f64::from(miter_limit).clamp(1.0, 8.0);
+        return point.x >= bbox.x0 - pad
+            && point.x <= bbox.x1 + pad
+            && point.y >= bbox.y0 - pad
+            && point.y <= bbox.y1 + pad;
     }
 
     let kurbo_stroke = kurbo::Stroke::new(width as f64)

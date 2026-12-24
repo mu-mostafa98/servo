@@ -100,6 +100,7 @@ mod tests {
             height: 1,
             scale: 1.0,
             content_hash: 1,
+            key_check: 1,
             data: Arc::new(vec![0u8; bytes]),
         })
     }

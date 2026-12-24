@@ -51,6 +51,8 @@ pub struct CachedRaster {
     pub scale: f32,
     /// Content hash of the pixels (image-cache dedupe key).
     pub content_hash: u64,
+    /// Secondary input fingerprint (verifies cache key collisions).
+    pub key_check: u64,
     /// RGBA pixel data, shared with the image-cache upload.
     pub data: std::sync::Arc<Vec<u8>>,
 }

@@ -14,6 +14,9 @@ use crate::render::renderer::{
 };
 use crate::render::traversal::compute_viewbox_transform;
 
+/// Maximum number of pattern tiles emitted for one fill (guards against tiny tile sizes).
+const MAX_PATTERN_TILES: i64 = 16_384;
+
 /// Fill a rectangle with a repeating pattern.
 pub(crate) fn fill_rect_with_pattern(
     def: &PatternDef,
@@ -38,7 +41,15 @@ pub(crate) fn fill_rect_with_pattern(
         ),
     };
 
-    if tile_w <= 0.0 || tile_h <= 0.0 {
+    if !tile_w.is_finite()
+        || !tile_h.is_finite()
+        || tile_w <= 0.0
+        || tile_h <= 0.0
+        || !bounds.min.x.is_finite()
+        || !bounds.min.y.is_finite()
+        || !bounds.max.x.is_finite()
+        || !bounds.max.y.is_finite()
+    {
         return;
     }
 
@@ -106,6 +117,15 @@ pub(crate) fn fill_rect_with_pattern(
             ((bounds.max.y - oy) / tile_h).ceil() as i32,
         )
     };
+
+    let cols = i64::from(end_col).saturating_sub(i64::from(start_col));
+    let rows = i64::from(end_row).saturating_sub(i64::from(start_row));
+    if cols <= 0
+        || rows <= 0
+        || cols.saturating_mul(rows) > MAX_PATTERN_TILES
+    {
+        return;
+    }
 
     let bounds_clip_id = ctx.wr.define_clip_rect(ctx.spatial_id, bounds);
     let bounds_clip = ctx
