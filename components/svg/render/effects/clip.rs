@@ -22,6 +22,13 @@ use crate::render::renderer::clip_chain_option;
 /// non-cyclic deep chains built via the DOM API).
 pub(crate) const MAX_CLIP_PATH_DEF_DEPTH: usize = 512;
 
+/// Shared guard for traversing chained `<clipPath>` definitions: returns `true`
+/// when the current definition repeats a visited one or exceeds the depth limit.
+/// Both rendering and hit-testing use this to fail open consistently.
+pub(crate) fn clip_def_guard(key: usize, visited: &[usize], depth: usize) -> bool {
+    visited.contains(&key) || depth >= MAX_CLIP_PATH_DEF_DEPTH
+}
+
 
 /// Resolve a clip/mask leaf (shape, text run, or image) to clip geometry.
 pub(crate) fn leaf_clip_geometry(
@@ -160,7 +167,7 @@ fn resolve_clip_path_def(
     depth: usize,
 ) -> ClipChainId {
     let key = clip_def as *const ClipPathDef as usize;
-    if visited.contains(&key) || depth >= MAX_CLIP_PATH_DEF_DEPTH {
+    if clip_def_guard(key, visited, depth) {
         return current_chain;
     }
     visited.push(key);

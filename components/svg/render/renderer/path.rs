@@ -36,8 +36,8 @@ const MAX_RASTER_PIXELS: u64 = 4_194_304;
 /// Tolerance for flattening bezier curves into line segments.
 const FLATTEN_TOLERANCE: f64 = 0.1;
 
-/// Hashes into two independent 64-bit fingerprints in one pass (SipHash + FNV-1a)
-/// so cache keys are verified against collisions before reuse.
+/// Hashes into two independent 64-bit fingerprints in one pass (process-randomized
+/// SipHash + randomized-seed FNV-1a) so cache keys cannot be precomputed offline.
 struct DualHasher {
     primary: std::collections::hash_map::DefaultHasher,
     secondary: u64,
@@ -45,9 +45,14 @@ struct DualHasher {
 
 impl DualHasher {
     fn new() -> Self {
+        static SECONDARY_SEED: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
+            let mut hasher = crate::random_hasher();
+            0x9e37_79b9_7f4a_7c15u64.hash(&mut hasher);
+            hasher.finish()
+        });
         Self {
-            primary: std::collections::hash_map::DefaultHasher::new(),
-            secondary: 0xcbf2_9ce4_8422_2325,
+            primary: crate::random_hasher(),
+            secondary: *SECONDARY_SEED,
         }
     }
 

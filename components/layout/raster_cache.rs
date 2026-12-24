@@ -51,6 +51,7 @@ impl RasterCacheImpl {
 
 impl RasterCache for RasterCacheImpl {
     fn get(&self, key: u64) -> Option<Arc<CachedRaster>> {
+        // A poisoned lock degrades to a cache miss/bypass rather than panicking the layout thread.
         let mut state = self.state.lock().ok()?;
         let raster = state.entries.get(&key).cloned()?;
         state.entries.to_back(&key);

@@ -18,7 +18,7 @@ use crate::model::element::text::TextSpan;
 use crate::model::element::{Container, SvgNode, SvgTag};
 use crate::model::style::paint::{LineCap, LineJoin};
 use crate::model::style::{FillRule, PointerEvents};
-use crate::render::effects::clip::{MAX_CLIP_PATH_DEF_DEPTH, leaf_clip_geometry};
+use crate::render::effects::clip::{clip_def_guard, leaf_clip_geometry};
 use crate::render::geometry::{
     ClipGeometry, ClipSpace, basic_shape_clip_geometry, clip_geometry_to_complex_clip,
 };
@@ -29,8 +29,25 @@ use crate::render::traversal::compute_viewbox_transform;
 /// check instead of running kurbo::stroke on every pointer event.
 const MAX_HIT_TEST_STROKE_SEGMENTS: usize = 10_000;
 
+/// Total per-hit-test stroke segment budget across all candidate shapes, so
+/// pointer moves cannot repeatedly force unbounded kurbo::stroke work.
+const MAX_HIT_TEST_STROKE_SEGMENTS_TOTAL: usize = 32_768;
+
 /// Maximum render-tree depth traversed by hit testing and local bounds.
 const MAX_HIT_TEST_DEPTH: usize = 512;
+
+/// Per-pointer-event work budget shared across the whole hit-test traversal.
+struct HitTestBudget {
+    remaining_stroke_segments: usize,
+}
+
+impl HitTestBudget {
+    fn new() -> Self {
+        Self {
+            remaining_stroke_segments: MAX_HIT_TEST_STROKE_SEGMENTS_TOTAL,
+        }
+    }
+}
 
 /// Hit-test `point` (CSS px, relative to the root SVG viewport origin) against `tree`, returning the first hit node's [`SvgNode::source_node`].
 pub fn hit_test_svg_tree(
@@ -40,7 +57,8 @@ pub fn hit_test_svg_tree(
 ) -> Option<usize> {
     let point = Point2D::new(point.x, point.y);
     let point = apply_root_viewbox_inverse(tree, point, size)?;
-    hit_test_node(&tree.root, point, &tree.clip_paths, 0)
+    let mut budget = HitTestBudget::new();
+    hit_test_node(&tree.root, point, &tree.clip_paths, 0, &mut budget)
 }
 
 /// Map `point` from root viewport space back into the root `viewBox` user space.
@@ -82,6 +100,7 @@ fn hit_test_node(
     point: Point2D<f32, ()>,
     clip_paths: &HashMap<String, Arc<ClipPathDef>>,
     depth: usize,
+    budget: &mut HitTestBudget,
 ) -> Option<usize> {
     if depth >= MAX_HIT_TEST_DEPTH || !node.style.is_displayed() {
         return None;
@@ -103,7 +122,7 @@ fn hit_test_node(
 
     // Children paint on top of the parent's own content, so hit-test them first, in reverse document order (topmost sibling first).
     for child in node.children.iter().rev() {
-        if let Some(hit) = hit_test_node(child, local, clip_paths, depth + 1) {
+        if let Some(hit) = hit_test_node(child, local, clip_paths, depth + 1, budget) {
             return Some(hit);
         }
     }
@@ -117,7 +136,7 @@ fn hit_test_node(
     }
 
     let hit = match &node.tag {
-        SvgTag::Shape(shape) => shape_hit(node, shape, local, pointer_events),
+        SvgTag::Shape(shape) => shape_hit(node, shape, local, pointer_events, budget),
         SvgTag::Text(span) => text_hit(node, span, local, pointer_events),
         SvgTag::Image(image) => image_hit(image, local, pointer_events),
         SvgTag::Container(_) => container_hit(node, local, pointer_events, depth),
@@ -162,6 +181,7 @@ fn shape_hit(
     shape: &Shape,
     local: Point2D<f32, ()>,
     pointer_events: PointerEvents,
+    budget: &mut HitTestBudget,
 ) -> bool {
     let Some(bez) = shape.to_bez_path() else {
         return false;
@@ -189,7 +209,8 @@ fn shape_hit(
         return true;
     }
 
-    pointer_events.allows_stroke() && stroke_area_contains(node, &bez, point, needs_paint)
+    pointer_events.allows_stroke() &&
+        stroke_area_contains(node, &bez, point, needs_paint, budget)
 }
 
 /// Whether a text run is hit at `local` under `pointer_events`.
@@ -292,6 +313,7 @@ fn stroke_area_contains(
     bez: &kurbo::BezPath,
     point: kurbo::Point,
     require_paint: bool,
+    budget: &mut HitTestBudget,
 ) -> bool {
     let (width, line_cap, line_join, miter_limit, dash_array, dash_offset) =
         match &node.style.stroke {
@@ -319,7 +341,10 @@ fn stroke_area_contains(
         return false;
     }
 
-    if bez.elements().len() > MAX_HIT_TEST_STROKE_SEGMENTS {
+    let segment_count = bez.elements().len();
+    if segment_count > MAX_HIT_TEST_STROKE_SEGMENTS ||
+        segment_count > budget.remaining_stroke_segments
+    {
         let bbox = bez.bounding_box();
         let pad = (width as f64) * 0.5 * f64::from(miter_limit).clamp(1.0, 8.0);
         return point.x >= bbox.x0 - pad
@@ -327,6 +352,7 @@ fn stroke_area_contains(
             && point.y >= bbox.y0 - pad
             && point.y <= bbox.y1 + pad;
     }
+    budget.remaining_stroke_segments -= segment_count;
 
     let kurbo_stroke = kurbo::Stroke::new(width as f64)
         .with_caps(match line_cap {
@@ -526,9 +552,8 @@ fn clip_def_contains(
     depth: usize,
 ) -> bool {
     let key = clip_def as *const ClipPathDef as usize;
-    if visited.contains(&key) || depth >= MAX_CLIP_PATH_DEF_DEPTH {
-        // Intentional fail-open: cycles or over-deep chains are treated as
-        // unclipped, matching render-side clip resolution which stops descending.
+    if clip_def_guard(key, visited, depth) {
+        // Intentional fail-open shared with render-side clip resolution.
         return true;
     }
     visited.push(key);
@@ -661,7 +686,8 @@ mod tests {
 
     fn hit(node: &SvgNode, x: f32, y: f32) -> Option<usize> {
         let clip_paths = HashMap::new();
-        hit_test_node(node, Point2D::new(x, y), &clip_paths, 0)
+        let mut budget = HitTestBudget::new();
+        hit_test_node(node, Point2D::new(x, y), &clip_paths, 0, &mut budget)
     }
 
     #[test]

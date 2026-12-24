@@ -45,18 +45,42 @@ impl SvgNode {
         self.deep_clone_at_depth(0)
     }
 
+    /// Clone this node only, sharing its child `Arc`s.
+    pub fn shallow_clone(&self) -> SvgNode {
+        SvgNode {
+            id: self.id.clone(),
+            tag: self.tag.clone(),
+            style: self.style.clone(),
+            transforms: self.transforms.clone(),
+            viewport: self.viewport.clone(),
+            children: self.children.clone(),
+            source_node: self.source_node,
+        }
+    }
+
     /// Deep-clone with an existing traversal depth; stops cloning subtrees once
     /// [`MAX_SVG_TREE_DEPTH`] is reached and keeps shared `Arc` children instead.
     pub fn deep_clone_at_depth(&self, depth: usize) -> SvgNode {
-        let children = if depth >= MAX_SVG_TREE_DEPTH {
-            self.children.clone()
-        } else {
-            self.children
-                .iter()
-                .map(|child| Arc::new(child.deep_clone_at_depth(depth + 1)))
-                .collect()
-        };
-        SvgNode {
+        let mut budget = usize::MAX;
+        self.try_deep_clone_at_depth(depth, &mut budget)
+            .unwrap_or_else(|| self.shallow_clone())
+    }
+
+    /// Deep-clone while charging each cloned node against `budget`; returns `None`
+    /// when the budget is exhausted so callers can bound total cloning work.
+    pub fn try_deep_clone_at_depth(&self, depth: usize, budget: &mut usize) -> Option<SvgNode> {
+        if *budget == 0 {
+            return None;
+        }
+        *budget -= 1;
+        if depth >= MAX_SVG_TREE_DEPTH {
+            return Some(self.shallow_clone());
+        }
+        let mut children = Vec::with_capacity(self.children.len());
+        for child in &self.children {
+            children.push(Arc::new(child.try_deep_clone_at_depth(depth + 1, budget)?));
+        }
+        Some(SvgNode {
             id: self.id.clone(),
             tag: self.tag.clone(),
             style: self.style.clone(),
@@ -64,7 +88,7 @@ impl SvgNode {
             viewport: self.viewport.clone(),
             children,
             source_node: self.source_node,
-        }
+        })
     }
 }
 

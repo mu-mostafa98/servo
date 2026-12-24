@@ -233,8 +233,16 @@ fn resolve_use_children<'dom>(
 
     let result = target_build
         .map(|(target_node, _cross_ref)| {
-            // Shadow content is normally freshly built, but fall back to a bounded deep clone if another Arc reference exists instead of panicking.
-            let target_node = Arc::try_unwrap(target_node).unwrap_or_else(|shared| shared.deep_clone());
+            // Shadow content is normally freshly built; if another Arc reference exists, clone within the shared node budget instead of panicking.
+            let target_node = match Arc::try_unwrap(target_node) {
+                Ok(node) => node,
+                Err(shared) => {
+                    let Some(cloned) = clone_node_budgeted(&shared, 0, state) else {
+                        return Vec::new();
+                    };
+                    cloned
+                },
+            };
 
             // Shared helper: apply `<use>` x/y offset as a translate transform.
             let apply_offset = |node: &mut SvgNode| {
@@ -285,28 +293,33 @@ fn resolve_use_children<'dom>(
                         children: target_node.children,
                         source_node: Some(use_source),
                     };
-                    retarget_shadow_sources_children(&mut wrapper.children, use_source);
+                    retarget_shadow_sources_children(&mut wrapper.children, use_source, state);
                     return vec![Arc::new(wrapper)];
                 }
 
                 // No viewBox and no geometry — unwrap the children with the x/y offset applied.
                 let mut children = target_node.children;
-                for child in &mut children {
-                    if let Some(child) = Arc::get_mut(child) {
-                        apply_offset(child);
-                        retarget_shadow_sources(child, use_source);
-                    } else {
-                        let mut cloned = child.deep_clone_at_depth(1);
+                let mut index = 0;
+                while index < children.len() {
+                    if Arc::get_mut(&mut children[index]).is_none() {
+                        let Some(mut cloned) = clone_node_budgeted(&children[index], 1, state) else {
+                            children.remove(index);
+                            continue;
+                        };
                         apply_offset(&mut cloned);
-                        retarget_shadow_sources_at_depth(&mut cloned, use_source, 1);
-                        *child = Arc::new(cloned);
+                        retarget_shadow_sources_at_depth(&mut cloned, use_source, 1, state);
+                        children[index] = Arc::new(cloned);
+                    } else if let Some(child) = Arc::get_mut(&mut children[index]) {
+                        apply_offset(child);
+                        retarget_shadow_sources_at_depth(child, use_source, 1, state);
                     }
+                    index += 1;
                 }
                 return children;
             }
 
             let mut cloned = target_node;
-            retarget_shadow_sources(&mut cloned, use_source);
+            retarget_shadow_sources(&mut cloned, use_source, state);
             // §5.6.2: for a referenced nested `<svg>`, the `<use>` element's `width`/`height` override the `<svg>` element's.
             if is_svg {
                 if let Some(vp) = cloned.viewport.as_mut() {
@@ -328,38 +341,62 @@ fn resolve_use_children<'dom>(
     (result, cross_ref)
 }
 
-/// Retarget every node in a `<use>` shadow tree to the `<use>` element.
-fn retarget_shadow_sources(node: &mut SvgNode, source: usize) {
-    retarget_shadow_sources_at_depth(node, source, 0);
+/// Clone a node within the shared total-node budget.
+fn clone_node_budgeted(node: &SvgNode, depth: usize, state: &mut ResolveState) -> Option<SvgNode> {
+    let available = MAX_TOTAL_NODES.saturating_sub(state.nodes);
+    let mut budget = available;
+    let cloned = node.try_deep_clone_at_depth(depth, &mut budget);
+    state.nodes = state.nodes.saturating_add(available - budget);
+    cloned
 }
 
-fn retarget_shadow_sources_at_depth(node: &mut SvgNode, source: usize, depth: usize) {
+/// Retarget every node in a `<use>` shadow tree to the `<use>` element.
+fn retarget_shadow_sources(node: &mut SvgNode, source: usize, state: &mut ResolveState) {
+    retarget_shadow_sources_at_depth(node, source, 0, state);
+}
+
+fn retarget_shadow_sources_at_depth(
+    node: &mut SvgNode,
+    source: usize,
+    depth: usize,
+    state: &mut ResolveState,
+) {
     node.source_node = Some(source);
     if depth >= MAX_SVG_TREE_DEPTH {
         return;
     }
-    retarget_shadow_sources_children_at_depth(&mut node.children, source, depth + 1);
+    retarget_shadow_sources_children_at_depth(&mut node.children, source, depth + 1, state);
 }
 
-fn retarget_shadow_sources_children(children: &mut [Arc<SvgNode>], source: usize) {
-    retarget_shadow_sources_children_at_depth(children, source, 1);
+fn retarget_shadow_sources_children(
+    children: &mut Vec<Arc<SvgNode>>,
+    source: usize,
+    state: &mut ResolveState,
+) {
+    retarget_shadow_sources_children_at_depth(children, source, 1, state);
 }
 
 fn retarget_shadow_sources_children_at_depth(
-    children: &mut [Arc<SvgNode>],
+    children: &mut Vec<Arc<SvgNode>>,
     source: usize,
     depth: usize,
+    state: &mut ResolveState,
 ) {
     if depth > MAX_SVG_TREE_DEPTH {
         return;
     }
-    for child in children {
-        if let Some(child) = Arc::get_mut(child) {
-            retarget_shadow_sources_at_depth(child, source, depth);
-        } else {
-            let mut cloned = child.deep_clone_at_depth(depth);
-            retarget_shadow_sources_at_depth(&mut cloned, source, depth);
-            *child = Arc::new(cloned);
+    let mut index = 0;
+    while index < children.len() {
+        if Arc::get_mut(&mut children[index]).is_none() {
+            let Some(mut cloned) = clone_node_budgeted(&children[index], depth, state) else {
+                children.remove(index);
+                continue;
+            };
+            retarget_shadow_sources_at_depth(&mut cloned, source, depth, state);
+            children[index] = Arc::new(cloned);
+        } else if let Some(child) = Arc::get_mut(&mut children[index]) {
+            retarget_shadow_sources_at_depth(child, source, depth, state);
         }
+        index += 1;
     }
 }

@@ -19,10 +19,16 @@ pub use render::traversal::render_svg_tree;
 static PIXEL_HASH_STATE: std::sync::LazyLock<std::collections::hash_map::RandomState> =
     std::sync::LazyLock::new(std::collections::hash_map::RandomState::new);
 
+/// Build a hasher using the process-wide randomized key.
+pub(crate) fn random_hasher() -> std::collections::hash_map::DefaultHasher {
+    use std::hash::BuildHasher;
+    PIXEL_HASH_STATE.build_hasher()
+}
+
 /// Hash a raster's pixel bytes with a process-randomized SipHash key.
 pub(crate) fn hash_pixel_bytes(pixels: &[u8]) -> u64 {
-    use std::hash::{BuildHasher, Hash, Hasher};
-    let mut hasher = PIXEL_HASH_STATE.build_hasher();
+    use std::hash::{Hash, Hasher};
+    let mut hasher = random_hasher();
     pixels.hash(&mut hasher);
     hasher.finish()
 }
