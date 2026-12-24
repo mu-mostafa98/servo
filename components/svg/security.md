@@ -70,7 +70,7 @@ and element count during tokenization.
 
 | Name | Value | File | What it does |
 | --- | --- | --- | --- |
-| `MAX_PARSE_ELEMENT_COUNT` | `10_000_000` | `components/script/dom/servoparser/mod.rs` | Caps the number of elements created during tokenization; inserts past the cap are dropped |
+| `MAX_PARSE_ELEMENT_COUNT` | `1_000_000` | `components/script/dom/servoparser/mod.rs` | Caps the number of elements created during tokenization; inserts past the cap are dropped |
 | `MAX_PARSE_DEPTH` | `512` | `components/script/dom/servoparser/mod.rs` | Caps nesting depth during tokenization (matches Chromium's `kMaximumHTMLParserDOMTreeDepth`) |
 
 ### CSS injection guard (Stage 2 — Style)

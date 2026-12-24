@@ -5,7 +5,7 @@ Every numeric guard, its value, and a minimal trigger example.
 
 | Constant | Value | Layer | What it caps | Example |
 | --- | --- | --- | --- | --- |
-| `MAX_PARSE_ELEMENT_COUNT` | `10_000_000` | 1 · Parse | Elements created during tokenization; inserts past the cap are dropped | `<svg><rect/><rect/>… (1,000,001 elements)` |
+| `MAX_PARSE_ELEMENT_COUNT` | `1_000_000` | 1 · Parse | Elements created during tokenization; inserts past the cap are dropped | `<svg><rect/><rect/>… (1,000,001 elements)` |
 | `MAX_PARSE_DEPTH` | `512` | 1 · Parse | Element nesting depth during tokenization — the "group depth" | `<svg><g><g>… 513 nested <g> …</g></g></svg>` |
 | `MAX_USE_DEPTH` | `64` | 4 · Build | `<use>` reference-nesting depth (breaks mutual recursion) | `<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g>` |
 | `MAX_TOTAL_NODES` | `1_000_000` | 4 · Build | Total nodes the SVG builder may expand (bounds fan-out) | one `<g>` full of `<use>`s expanding past 1M nodes |

@@ -1832,7 +1832,7 @@ fn insert(
 }
 
 /// Resource-exhaustion guards for tokenization (security layer 1).
-const MAX_PARSE_ELEMENT_COUNT: usize = 10_000_000;
+const MAX_PARSE_ELEMENT_COUNT: usize = 1_000_000;
 const MAX_PARSE_DEPTH: usize = 512;
 
 fn exceeds_max_parse_depth(parent: &Node, no_gc: &NoGC) -> bool {
