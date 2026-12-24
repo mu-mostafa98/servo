@@ -24,7 +24,7 @@ use html5ever::tendril::StrTendril;
 use html5ever::tree_builder::{ElementFlags, NodeOrText, QuirksMode, TreeSink};
 use html5ever::{Attribute, ExpandedName, LocalName, QualName, local_name, ns};
 use hyper_serde::Serde;
-use js::context::{JSContext, NoGC};
+use js::context::JSContext;
 use markup5ever::TokenizerResult;
 use mime::{self, Mime};
 use net_traits::mime_classifier::{ApacheBugFlag, MediaType, MimeClassifier, NoSniffFlag};
@@ -1835,17 +1835,6 @@ fn insert(
 const MAX_PARSE_ELEMENT_COUNT: usize = 1_000_000;
 const MAX_PARSE_DEPTH: usize = 512;
 
-fn exceeds_max_parse_depth(parent: &Node, no_gc: &NoGC) -> bool {
-    let mut depth = 1;
-    let mut node = parent.get_parent_node_unrooted(no_gc);
-    while depth <= MAX_PARSE_DEPTH {
-        let Some(ancestor) = node else { return false };
-        node = ancestor.get_parent_node_unrooted(no_gc);
-        depth += 1;
-    }
-    true
-}
-
 #[derive(JSTraceable, MallocSizeOf)]
 #[cfg_attr(crown, crown::unrooted_must_root_lint::must_root)]
 pub(crate) struct Sink {
@@ -1859,6 +1848,8 @@ pub(crate) struct Sink {
     custom_element_reaction_stack: Rc<CustomElementReactionStack>,
     /// Number of elements created so far; once past [`MAX_PARSE_ELEMENT_COUNT`] the sink drops further inserts so the DOM stays bounded.
     element_count: Cell<usize>,
+    /// Current open-element nesting depth (a `create_element`/`pop` counter), used to cap recursion depth at [`MAX_PARSE_DEPTH`].
+    depth: Cell<usize>,
     /// Set once a resource-exhaustion limit is exceeded; further inserts are dropped rather than appended.
     over_limit: Cell<bool>,
 }
@@ -1930,6 +1921,11 @@ impl TreeSink for Sink {
         let element_count = self.element_count.get();
         self.element_count.set(element_count + 1);
         if element_count >= MAX_PARSE_ELEMENT_COUNT {
+            self.over_limit.set(true);
+        }
+        let depth = self.depth.get();
+        self.depth.set(depth + 1);
+        if depth >= MAX_PARSE_DEPTH {
             self.over_limit.set(true);
         }
 
@@ -2037,22 +2033,6 @@ impl TreeSink for Sink {
             .GetParentNode()
             .expect("append_before_sibling called on node without parent");
 
-        // Match Blink: flatten one level up instead of dropping.
-        if exceeds_max_parse_depth(&parent, &*cx) {
-            if let Some(grandparent) = parent.GetParentNode() {
-                insert(
-                    cx,
-                    &grandparent,
-                    None,
-                    new_node,
-                    self.parsing_algorithm,
-                    &self.custom_element_reaction_stack,
-                );
-                return;
-            }
-            return;
-        }
-
         insert(
             cx,
             &parent,
@@ -2079,30 +2059,13 @@ impl TreeSink for Sink {
     #[expect(unsafe_code)]
     #[cfg_attr(crown, expect(crown::unrooted_must_root))]
     fn append(&self, parent: &Dom<Node>, child: NodeOrText<Dom<Node>>) {
-
-        // TODO: https://github.com/servo/servo/issues/42839
-        let mut cx = unsafe { temp_cx() };
-        let cx = &mut cx;
-
         if self.over_limit.get() {
             return;
         }
 
-        // Blink's kMaximumHTMLParserDOMTreeDepth: instead of dropping a child whose parent is too deep, flatten it one level up (insert it as a sibling of ...
-        if exceeds_max_parse_depth(parent, &*cx) {
-            if let Some(grandparent) = parent.GetParentNode() {
-                insert(
-                    cx,
-                    &grandparent,
-                    None,
-                    child,
-                    self.parsing_algorithm,
-                    &self.custom_element_reaction_stack,
-                );
-                return;
-            }
-            return;
-        }
+        // TODO: https://github.com/servo/servo/issues/42839
+        let mut cx = unsafe { temp_cx() };
+        let cx = &mut cx;
 
         insert(
             cx,
@@ -2216,6 +2179,11 @@ impl TreeSink for Sink {
 
     #[expect(unsafe_code)]
     fn pop(&self, node: &Dom<Node>) {
+        let depth = self.depth.get();
+        if depth > 0 {
+            self.depth.set(depth - 1);
+        }
+
         // TODO: https://github.com/servo/servo/issues/42839
         let mut cx = unsafe { temp_cx() };
         let cx = &mut cx;

@@ -62,6 +62,7 @@ impl Tokenizer {
             parsing_algorithm,
             custom_element_reaction_stack,
             element_count: Cell::new(0),
+            depth: Cell::new(0),
             over_limit: Cell::new(false),
         };
 
