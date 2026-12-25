@@ -539,7 +539,9 @@ pub(crate) fn object_bbox_linear_endpoints(
     let ay = dy / (bh * len_sq);
     let c = -(bx * ax + by * ay) - (x1 * dx + y1 * dy) / len_sq;
     let a_len_sq = ax * ax + ay * ay;
-    if !a_len_sq.is_finite() || a_len_sq <= ZERO_LENGTH_EPSILON {
+    // `a_len_sq` has inverse-length² units, so only reject non-finite or non-positive values here
+    // (comparing against a length epsilon like 0.001 would reject every normal-sized box).
+    if !a_len_sq.is_finite() || a_len_sq <= 0.0 {
         return fallback;
     }
     let ddx = ax / a_len_sq;
