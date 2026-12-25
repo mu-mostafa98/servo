@@ -21,8 +21,8 @@ pub use self::clip_path::{ClipPathDef, ClipPathUnits};
 pub use self::filter::{
     BlendMode, ColorChannel, ComponentTransfer, ComponentTransferFunc, ConvolveMatrix,
     DiffuseLighting, EdgeMode, FeCompositeKind, FeImageKind, FilterDef, FilterPrimitive,
-    FilterPrimitiveNode, FilterUnits, LightSource, MorphologyOperator, PrimitiveUnits, RegionValue,
-    SpecularLighting, Turbulence, TurbulenceType,
+    FilterPrimitiveNode, FilterUnits, LightSource, MAX_CONVOLVE_MATRIX_ORDER, MAX_TURBULENCE_OCTAVES,
+    MorphologyOperator, PrimitiveUnits, RegionValue, SpecularLighting, Turbulence, TurbulenceType,
 };
 pub use self::gradient::{
     GradientDef, GradientExplicit, GradientLength, GradientStop, GradientUnits, LinearGradient,

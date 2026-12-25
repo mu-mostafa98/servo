@@ -16,9 +16,9 @@ pub use self::defs::{
     FeImageKind, FilterDef, FilterPrimitive, FilterPrimitiveNode, FilterUnits, GradientDef,
     GradientExplicit, GradientLength, GradientStop, GradientUnits, LightSource, LinearGradient,
     MarkerDef, MarkerOrient, MarkerUnits, MaskContentUnits, MaskDef, MaskType, MaskUnits,
-    MorphologyOperator, PatternContentUnits, PatternDef, PatternLength, PatternUnits,
-    PrimitiveUnits, RadialGradient, RegionValue, SpecularLighting, SpreadMethod, Turbulence,
-    TurbulenceType,
+    MAX_CONVOLVE_MATRIX_ORDER, MAX_TURBULENCE_OCTAVES, MorphologyOperator, PatternContentUnits,
+    PatternDef, PatternLength, PatternUnits, PrimitiveUnits, RadialGradient, RegionValue,
+    SpecularLighting, SpreadMethod, Turbulence, TurbulenceType,
 };
 pub use self::viewport::{
     AspectAlign, AspectRatio, MeetOrSlice, SvgViewport, ViewBox, ViewportInfo,

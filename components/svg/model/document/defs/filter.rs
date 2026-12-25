@@ -8,6 +8,11 @@ use malloc_size_of_derive::MallocSizeOf;
 
 use crate::model::resource::ResourceKey;
 
+/// Maximum supported `feConvolveMatrix` order (the kernel is stored in a fixed 5x5 slot).
+pub const MAX_CONVOLVE_MATRIX_ORDER: i32 = 5;
+/// Maximum supported `feTurbulence` octave count (SVG spec range 1..=10).
+pub const MAX_TURBULENCE_OCTAVES: u32 = 10;
+
 /// A single SVG filter primitive operation.
 #[derive(Debug, MallocSizeOf)]
 pub enum FilterPrimitive {

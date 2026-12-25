@@ -15,7 +15,8 @@ use webrender_api::{
 use crate::model::document::{
     BlendMode, ComponentTransfer, ComponentTransferFunc, Defs, EdgeMode, FeCompositeKind,
     FilterDef, FilterPrimitive, FilterPrimitiveNode, FilterUnits, LightSource,
-    MorphologyOperator, PrimitiveUnits, RegionValue, TurbulenceType,
+    MAX_CONVOLVE_MATRIX_ORDER, MAX_TURBULENCE_OCTAVES, MorphologyOperator, PrimitiveUnits,
+    RegionValue, TurbulenceType,
 };
 use crate::model::element::{SvgNode, SvgTag};
 
@@ -486,42 +487,46 @@ pub(crate) fn get_filter_ops(
             FilterPrimitive::ConvolveMatrix(c) => {
                 let node = single_input_node(input, region);
                 let preserve_alpha = i32::from(c.preserve_alpha);
+                let order_x = c.order_x.clamp(1, MAX_CONVOLVE_MATRIX_ORDER);
+                let order_y = c.order_y.clamp(1, MAX_CONVOLVE_MATRIX_ORDER);
+                let target_x = c.target_x.clamp(0, (order_x - 1).max(0));
+                let target_y = c.target_y.clamp(0, (order_y - 1).max(0));
                 match c.edge_mode {
                     EdgeMode::Duplicate => FilterOp::SVGFEConvolveMatrixEdgeModeDuplicate {
                         node,
-                        order_x: c.order_x,
-                        order_y: c.order_y,
+                        order_x,
+                        order_y,
                         kernel: c.kernel,
                         divisor: c.divisor,
                         bias: c.bias,
-                        target_x: c.target_x,
-                        target_y: c.target_y,
+                        target_x,
+                        target_y,
                         kernel_unit_length_x: c.kernel_unit_length_x,
                         kernel_unit_length_y: c.kernel_unit_length_y,
                         preserve_alpha,
                     },
                     EdgeMode::None_ => FilterOp::SVGFEConvolveMatrixEdgeModeNone {
                         node,
-                        order_x: c.order_x,
-                        order_y: c.order_y,
+                        order_x,
+                        order_y,
                         kernel: c.kernel,
                         divisor: c.divisor,
                         bias: c.bias,
-                        target_x: c.target_x,
-                        target_y: c.target_y,
+                        target_x,
+                        target_y,
                         kernel_unit_length_x: c.kernel_unit_length_x,
                         kernel_unit_length_y: c.kernel_unit_length_y,
                         preserve_alpha,
                     },
                     EdgeMode::Wrap => FilterOp::SVGFEConvolveMatrixEdgeModeWrap {
                         node,
-                        order_x: c.order_x,
-                        order_y: c.order_y,
+                        order_x,
+                        order_y,
                         kernel: c.kernel,
                         divisor: c.divisor,
                         bias: c.bias,
-                        target_x: c.target_x,
-                        target_y: c.target_y,
+                        target_x,
+                        target_y,
                         kernel_unit_length_x: c.kernel_unit_length_x,
                         kernel_unit_length_y: c.kernel_unit_length_y,
                         preserve_alpha,
@@ -530,13 +535,14 @@ pub(crate) fn get_filter_ops(
             },
             FilterPrimitive::Turbulence(t) => {
                 let node = no_input_node(region);
+                let num_octaves = t.num_octaves.clamp(1, MAX_TURBULENCE_OCTAVES);
                 match (&t.type_, t.stitch_tiles) {
                     (TurbulenceType::FractalNoise, false) => {
                         FilterOp::SVGFETurbulenceWithFractalNoiseWithNoStitching {
                             node,
                             base_frequency_x: t.base_frequency_x,
                             base_frequency_y: t.base_frequency_y,
-                            num_octaves: t.num_octaves,
+                            num_octaves,
                             seed: t.seed,
                         }
                     },
@@ -545,7 +551,7 @@ pub(crate) fn get_filter_ops(
                             node,
                             base_frequency_x: t.base_frequency_x,
                             base_frequency_y: t.base_frequency_y,
-                            num_octaves: t.num_octaves,
+                            num_octaves,
                             seed: t.seed,
                         }
                     },
@@ -554,7 +560,7 @@ pub(crate) fn get_filter_ops(
                             node,
                             base_frequency_x: t.base_frequency_x,
                             base_frequency_y: t.base_frequency_y,
-                            num_octaves: t.num_octaves,
+                            num_octaves,
                             seed: t.seed,
                         }
                     },
@@ -563,7 +569,7 @@ pub(crate) fn get_filter_ops(
                             node,
                             base_frequency_x: t.base_frequency_x,
                             base_frequency_y: t.base_frequency_y,
-                            num_octaves: t.num_octaves,
+                            num_octaves,
                             seed: t.seed,
                         }
                     },

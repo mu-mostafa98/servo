@@ -10,8 +10,8 @@ use script::layout_dom::ServoLayoutNode;
 use servo_svg::document::{
     BlendMode, ColorChannel, ComponentTransfer, ComponentTransferFunc, ConvolveMatrix,
     DiffuseLighting, EdgeMode, FeCompositeKind, FeImageKind, FilterDef, FilterPrimitive,
-    FilterPrimitiveNode, FilterUnits, LightSource, MorphologyOperator, PrimitiveUnits, RegionValue,
-    SpecularLighting, Turbulence, TurbulenceType,
+    FilterPrimitiveNode, FilterUnits, LightSource, MAX_CONVOLVE_MATRIX_ORDER, MAX_TURBULENCE_OCTAVES,
+    MorphologyOperator, PrimitiveUnits, RegionValue, SpecularLighting, Turbulence, TurbulenceType,
 };
 use web_atoms::ns;
 
@@ -470,8 +470,8 @@ impl DefinitionParser for FilterParser {
                                         t.parse::<i32>().ok()
                                     }
                                 });
-                            let ox = vals.next().unwrap_or(3).clamp(1, 5);
-                            let oy = vals.next().unwrap_or(ox).clamp(1, 5);
+                            let ox = vals.next().unwrap_or(3).clamp(1, MAX_CONVOLVE_MATRIX_ORDER);
+                            let oy = vals.next().unwrap_or(ox).clamp(1, MAX_CONVOLVE_MATRIX_ORDER);
                             (ox, oy)
                         };
                         // kernelMatrix is row-major and zero-padded to the fixed 5×5 slot.
@@ -499,10 +499,12 @@ impl DefinitionParser for FilterParser {
                         let bias = prim_get_float("bias", 0.0);
                         let target_x = prim_get("targetX")
                             .and_then(|v| v.trim().parse::<i32>().ok())
-                            .unwrap_or(order_x / 2);
+                            .unwrap_or(order_x / 2)
+                            .clamp(0, (order_x - 1).max(0));
                         let target_y = prim_get("targetY")
                             .and_then(|v| v.trim().parse::<i32>().ok())
-                            .unwrap_or(order_y / 2);
+                            .unwrap_or(order_y / 2)
+                            .clamp(0, (order_y - 1).max(0));
                         let edge_mode = match prim_get("edgeMode").as_deref() {
                             Some("wrap") => EdgeMode::Wrap,
                             Some("none") => EdgeMode::None_,
@@ -532,7 +534,8 @@ impl DefinitionParser for FilterParser {
                         let (bf_x, bf_y) = prim_get_float_pair("baseFrequency", 0.0);
                         let num_octaves = prim_get("numOctaves")
                             .and_then(|v| v.trim().parse::<u32>().ok())
-                            .unwrap_or(1);
+                            .unwrap_or(1)
+                            .clamp(1, MAX_TURBULENCE_OCTAVES);
                         let seed = prim_get("seed")
                             .and_then(|v| v.trim().parse::<u32>().ok())
                             .unwrap_or(0);
