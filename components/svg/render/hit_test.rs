@@ -33,18 +33,23 @@ const MAX_HIT_TEST_STROKE_SEGMENTS: usize = 10_000;
 /// pointer moves cannot repeatedly force unbounded kurbo::stroke work.
 const MAX_HIT_TEST_STROKE_SEGMENTS_TOTAL: usize = 32_768;
 
+/// Total per-hit-test fill winding budget across all candidate shapes.
+const MAX_HIT_TEST_FILL_SEGMENTS_TOTAL: usize = 32_768;
+
 /// Maximum render-tree depth traversed by hit testing and local bounds.
 const MAX_HIT_TEST_DEPTH: usize = 512;
 
 /// Per-pointer-event work budget shared across the whole hit-test traversal.
 struct HitTestBudget {
     remaining_stroke_segments: usize,
+    remaining_fill_segments: usize,
 }
 
 impl HitTestBudget {
     fn new() -> Self {
         Self {
             remaining_stroke_segments: MAX_HIT_TEST_STROKE_SEGMENTS_TOTAL,
+            remaining_fill_segments: MAX_HIT_TEST_FILL_SEGMENTS_TOTAL,
         }
     }
 }
@@ -204,7 +209,7 @@ fn shape_hit(
 
     if pointer_events.allows_fill() &&
         (!needs_paint || node.style.fill.is_some()) &&
-        fill_contains(&bez, point, fill_rule)
+        fill_area_contains(&bez, point, fill_rule, budget)
     {
         return true;
     }
@@ -305,6 +310,22 @@ fn fill_contains(bez: &kurbo::BezPath, point: kurbo::Point, rule: FillRule) -> b
         FillRule::NonZero => winding != 0,
         FillRule::EvenOdd => winding % 2 != 0,
     }
+}
+
+/// Bounded fill hit-test: charge path segments to the per-event budget and fall
+/// back to a bounding-box test when the budget is exhausted.
+fn fill_area_contains(
+    bez: &kurbo::BezPath,
+    point: kurbo::Point,
+    rule: FillRule,
+    budget: &mut HitTestBudget,
+) -> bool {
+    let segment_count = bez.elements().len();
+    if segment_count > budget.remaining_fill_segments {
+        return bez.bounding_box().contains(point);
+    }
+    budget.remaining_fill_segments -= segment_count;
+    fill_contains(bez, point, rule)
 }
 
 /// Whether `point` lies within the node's stroke area: inside the outline the stroke would paint for `bez` under the node's stroke width, cap, join ...

@@ -288,7 +288,8 @@ fn overflow_geometry_length(raw: &str) -> Option<f32> {
         return None;
     }
     let n: f64 = s.parse().ok()?;
-    n.is_infinite().then(|| clamp_geometry_length(n as f32))
+    let v = n as f32;
+    (!v.is_nan()).then(|| clamp_geometry_length(v))
 }
 
 /// Parse a DOM length attribute with no percentage resolution (used for `width`/`height`/`r`, whose percentage references differ or are out of scope for ...

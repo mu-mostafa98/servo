@@ -382,7 +382,7 @@ fn retarget_shadow_sources_children_at_depth(
     depth: usize,
     state: &mut ResolveState,
 ) {
-    if depth > MAX_SVG_TREE_DEPTH {
+    if depth >= MAX_SVG_TREE_DEPTH {
         return;
     }
     let mut index = 0;

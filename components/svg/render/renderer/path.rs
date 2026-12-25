@@ -1074,6 +1074,7 @@ fn raster_geometry(
             h as f32 / scale.max(1e-4),
         )
     } else {
+        // Rust float→u16 casts saturate: oversized dimensions become u16::MAX and are rejected by the MAX_RASTER_DIM/PIXELS checks below.
         let css_w = (bbox.width().ceil() as u16).max(1);
         let css_h = (bbox.height().ceil() as u16).max(1);
         (
