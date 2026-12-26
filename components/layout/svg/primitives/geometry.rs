@@ -106,7 +106,7 @@ fn parse_circle(
             .slow_clone_r()
             .0
             .to_length()
-            .map(|l| l.px())
+            .map(|l| clamp_geometry_length(l.px()))
             .unwrap_or(0.0)
             .max(0.0),
         None => dom_length("r", get, fs).max(0.0),
@@ -263,7 +263,7 @@ pub(crate) fn bez_to_path_data(bez: &kurbo::BezPath) -> PathData {
 
 /// Convert a [`LengthPercentage`] to a pixel value, resolving percentages against `reference`.
 pub(crate) fn resolve_length_percentage(lp: &LengthPercentage, reference: f32) -> f32 {
-    lp.resolve(CssLength::new(reference)).px()
+    clamp_geometry_length(lp.resolve(CssLength::new(reference)).px())
 }
 
 /// Resolve a radius [`LengthPercentage`] against `reference`, mapping a negative result to `None` (SVG 2 treats a negative radius as `auto`).
@@ -274,6 +274,9 @@ fn resolve_radius(lp: &LengthPercentage, reference: f32) -> Option<f32> {
 
 /// Clamp a parsed geometry length to a finite magnitude so an overflowing value (e.g.
 fn clamp_geometry_length(v: f32) -> f32 {
+    if v.is_nan() {
+        return 0.0;
+    }
     v.clamp(-MAX_GEOMETRY_LENGTH, MAX_GEOMETRY_LENGTH)
 }
 

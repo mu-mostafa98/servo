@@ -241,9 +241,13 @@ pub(crate) fn parse_gradient_element(
 }
 
 
+/// Maximum gradient `href` inheritance chain length.
+const MAX_GRADIENT_HREF_DEPTH: usize = 512;
+
 /// Resolve `href` inheritance between gradients.
 pub(crate) fn resolve_gradient_hrefs(map: &mut HashMap<String, Arc<GradientDef>>) {
     let ids: Vec<String> = map.keys().cloned().collect();
+    let mut resolved_cache: HashMap<String, Option<GradientDef>> = HashMap::new();
     for id in ids {
         let has_href = match map.get(&id) {
             Some(def) => def.href().is_some(),
@@ -253,7 +257,9 @@ pub(crate) fn resolve_gradient_hrefs(map: &mut HashMap<String, Arc<GradientDef>>
             continue;
         }
         let mut visiting = HashSet::new();
-        if let Some(resolved) = resolve_gradient(&id, map, &mut visiting) {
+        if let Some(resolved) =
+            resolve_gradient(&id, map, &mut visiting, 0, &mut resolved_cache)
+        {
             if let Some(def) = map.get_mut(&id) {
                 *Arc::make_mut(def) = resolved;
             }
@@ -266,15 +272,27 @@ fn resolve_gradient(
     id: &str,
     map: &HashMap<String, Arc<GradientDef>>,
     visiting: &mut HashSet<String>,
+    depth: usize,
+    resolved_cache: &mut HashMap<String, Option<GradientDef>>,
 ) -> Option<GradientDef> {
+    if depth >= MAX_GRADIENT_HREF_DEPTH {
+        return None;
+    }
+    if let Some(cached) = resolved_cache.get(id) {
+        return cached.clone();
+    }
     if !visiting.insert(id.to_owned()) {
         return None;
     }
 
-    let def = map.get(id)?.as_ref().clone();
-    let inherited = def
-        .href()
-        .and_then(|href| resolve_gradient(href, map, visiting));
+    let Some(def) = map.get(id).map(|def| def.as_ref().clone()) else {
+        visiting.remove(id);
+        resolved_cache.insert(id.to_owned(), None);
+        return None;
+    };
+    let inherited = def.href().and_then(|href| {
+        resolve_gradient(href, map, visiting, depth + 1, resolved_cache)
+    });
 
     let resolved = match &def {
         GradientDef::Linear(lg) => {
@@ -479,6 +497,7 @@ fn resolve_gradient(
     };
 
     visiting.remove(id);
+    resolved_cache.insert(id.to_owned(), Some(resolved.clone()));
     Some(resolved)
 }
 
@@ -490,10 +509,12 @@ fn first_explicit_radial(
 ) -> Option<GradientLength> {
     let mut seen = HashSet::new();
     let mut current = Some(start.to_owned());
+    let mut depth = 0usize;
     while let Some(id) = current {
-        if !seen.insert(id.clone()) {
+        if depth >= MAX_GRADIENT_HREF_DEPTH || !seen.insert(id.clone()) {
             return None;
         }
+        depth += 1;
         match map.get(&id) {
             Some(def) => match def.as_ref() {
                 GradientDef::Radial(rg) => {

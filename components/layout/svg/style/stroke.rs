@@ -222,8 +222,12 @@ pub(crate) fn correct_invalid_stroke_width(element: &ServoLayoutElement, style: 
     }
 }
 
-/// Re-read the raw `stroke-dashoffset` and reduce it modulo the dash pattern length using f64 precision, then store the (small) reduced phase.
-pub(crate) fn correct_dash_offset_phase(element: &ServoLayoutElement, style: &mut NodeStyle) {
+/// Reduce the dash offset modulo the dash pattern length using f64 precision.
+pub(crate) fn correct_dash_offset_phase(
+    element: &ServoLayoutElement,
+    style: &mut NodeStyle,
+    stylo_resolved: bool,
+) {
     let Some(stroke) = style.stroke.as_mut() else {
         return;
     };
@@ -231,16 +235,27 @@ pub(crate) fn correct_dash_offset_phase(element: &ServoLayoutElement, style: &mu
         return;
     };
     let pattern_len: f64 = dash_array.iter().map(|&d| d as f64).sum();
-    if pattern_len <= 1e-6 {
+    if !pattern_len.is_finite() || pattern_len <= 1e-6 {
         return;
     }
-    // Only the unitless numeric form is reduced precisely; a unit-bearing value is rare for `stroke-dashoffset` and keeps the existing f32 path.
-    let Some(value) = get_attr(element, "stroke-dashoffset") else {
-        return;
+    let n = if stylo_resolved {
+        f64::from(stroke.dash_offset)
+    } else {
+        // Only the unitless numeric form is reduced precisely when Stylo did not resolve the style.
+        let Some(value) = get_attr(element, "stroke-dashoffset") else {
+            return;
+        };
+        match value.trim().parse::<f64>() {
+            Ok(n) => n,
+            Err(_) => return,
+        }
     };
-    let Ok(n) = value.trim().parse::<f64>() else {
+    if !n.is_finite() {
+        stroke.dash_offset = 0.0;
         return;
-    };
+    }
     let reduced = ((n % pattern_len) + pattern_len) % pattern_len;
-    stroke.dash_offset = reduced as f32;
+    if reduced.is_finite() {
+        stroke.dash_offset = reduced as f32;
+    }
 }

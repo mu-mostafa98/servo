@@ -79,20 +79,23 @@ const RECURSIVE_CONTAINERS: &[&str] = &[
     "g", "defs", "svg", "a", "switch", "symbol", "marker", "clipPath", "mask", "pattern",
 ];
 
-/// Recursively search a DOM subtree for SVG elements with the given local name.
+/// Iteratively search a DOM subtree for SVG elements with the given local name.
 fn find_elements_by_tag<'dom>(
     node: ServoLayoutNode<'dom>,
     tag: &str,
     result: &mut Vec<ServoLayoutNode<'dom>>,
 ) {
-    for child in node.dom_children() {
+    let mut stack: Vec<ServoLayoutNode<'dom>> = node.dom_children().collect();
+    stack.reverse();
+    while let Some(child) = stack.pop() {
         if let Some(elem) = child.as_element() {
             let name = &**elem.local_name();
             if name == tag {
                 result.push(child);
             }
             if RECURSIVE_CONTAINERS.contains(&name) {
-                find_elements_by_tag(child, tag, result);
+                let kids: Vec<ServoLayoutNode<'dom>> = child.dom_children().collect();
+                stack.extend(kids.into_iter().rev());
             }
         }
     }

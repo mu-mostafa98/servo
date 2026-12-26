@@ -233,6 +233,28 @@ fn apply_css_property(style: &mut NodeStyle, prop: &str, value: &str, current_co
                 _ => Visibility::Visible,
             };
         },
+        "pointer-events" => {
+            if let Some(pe) = parse_pointer_events_value(value.trim()) {
+                style.pointer_events = pe;
+            }
+        },
         _ => {},
     }
+}
+
+/// Parse a `pointer-events` keyword (ASCII case-insensitive, per CSS).
+pub(crate) fn parse_pointer_events_value(value: &str) -> Option<PointerEvents> {
+    Some(match value.to_ascii_lowercase().as_str() {
+        "none" => PointerEvents::None,
+        "auto" | "visiblepainted" => PointerEvents::VisiblePainted,
+        "visiblefill" => PointerEvents::VisibleFill,
+        "visiblestroke" => PointerEvents::VisibleStroke,
+        "visible" => PointerEvents::Visible,
+        "painted" => PointerEvents::Painted,
+        "fill" => PointerEvents::Fill,
+        "stroke" => PointerEvents::Stroke,
+        "all" => PointerEvents::All,
+        "bounding-box" => PointerEvents::BoundingBox,
+        _ => return None,
+    })
 }

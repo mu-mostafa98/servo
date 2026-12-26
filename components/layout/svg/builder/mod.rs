@@ -565,18 +565,20 @@ fn build_element_id_map<'dom>(
     map
 }
 
-/// Recursively collect `id → node` entries into `map`; first occurrence wins.
+/// Iteratively collect `id → node` entries into `map`; first occurrence wins.
 fn collect_ids<'dom>(
     node: ServoLayoutNode<'dom>,
     map: &mut HashMap<String, ServoLayoutNode<'dom>>,
 ) {
-    if let Some(element) = node.as_element() {
-        if let Some(id) = element.attribute_as_str(&ns!(), &local_name!("id")) {
-            map.entry(id.to_owned()).or_insert(node);
+    let mut stack = vec![node];
+    while let Some(current) = stack.pop() {
+        if let Some(element) = current.as_element() {
+            if let Some(id) = element.attribute_as_str(&ns!(), &local_name!("id")) {
+                map.entry(id.to_owned()).or_insert(current);
+            }
         }
-    }
-    for child in node.dom_children() {
-        collect_ids(child, map);
+        let children: Vec<ServoLayoutNode<'dom>> = current.dom_children().collect();
+        stack.extend(children.into_iter().rev());
     }
 }
 

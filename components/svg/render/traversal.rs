@@ -1328,10 +1328,11 @@ fn emit_leaf<T: crate::render::renderer::Render>(
     );
     let text_bez = match &node.tag {
         SvgTag::Text(span)
-            if alpha_mask.is_some() ||
-                huge_font ||
-                gradient_fill ||
-                (stroked_text && outline_simple) =>
+            if outline_simple &&
+                (alpha_mask.is_some() ||
+                    huge_font ||
+                    gradient_fill ||
+                    stroked_text) =>
         {
             text_to_bez_path(span)
         },

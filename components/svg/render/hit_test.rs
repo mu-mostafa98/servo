@@ -36,6 +36,12 @@ const MAX_HIT_TEST_STROKE_SEGMENTS_TOTAL: usize = 32_768;
 /// Total per-hit-test fill winding budget across all candidate shapes.
 const MAX_HIT_TEST_FILL_SEGMENTS_TOTAL: usize = 32_768;
 
+/// Total per-hit-test clip-path winding budget across all candidate clips.
+const MAX_HIT_TEST_CLIP_SEGMENTS_TOTAL: usize = 32_768;
+
+/// Total per-hit-test node visits for local-bounds traversal.
+const MAX_HIT_TEST_BOUNDS_NODES_TOTAL: usize = 16_384;
+
 /// Maximum render-tree depth traversed by hit testing and local bounds.
 const MAX_HIT_TEST_DEPTH: usize = 512;
 
@@ -43,6 +49,8 @@ const MAX_HIT_TEST_DEPTH: usize = 512;
 struct HitTestBudget {
     remaining_stroke_segments: usize,
     remaining_fill_segments: usize,
+    remaining_clip_segments: usize,
+    remaining_bounds_nodes: usize,
 }
 
 impl HitTestBudget {
@@ -50,7 +58,17 @@ impl HitTestBudget {
         Self {
             remaining_stroke_segments: MAX_HIT_TEST_STROKE_SEGMENTS_TOTAL,
             remaining_fill_segments: MAX_HIT_TEST_FILL_SEGMENTS_TOTAL,
+            remaining_clip_segments: MAX_HIT_TEST_CLIP_SEGMENTS_TOTAL,
+            remaining_bounds_nodes: MAX_HIT_TEST_BOUNDS_NODES_TOTAL,
         }
+    }
+
+    fn spend_bounds_node(&mut self) -> bool {
+        if self.remaining_bounds_nodes == 0 {
+            return false;
+        }
+        self.remaining_bounds_nodes -= 1;
+        true
     }
 }
 
@@ -121,7 +139,7 @@ fn hit_test_node(
     let local = local_point(node, point)?;
 
     // `clip-path` clips the element *and* its descendants, so a point outside the clip never reaches the content.
-    if !clip_allows(node, local, clip_paths, depth) {
+    if !clip_allows(node, local, clip_paths, depth, budget) {
         return None;
     }
 
@@ -144,7 +162,7 @@ fn hit_test_node(
         SvgTag::Shape(shape) => shape_hit(node, shape, local, pointer_events, budget),
         SvgTag::Text(span) => text_hit(node, span, local, pointer_events),
         SvgTag::Image(image) => image_hit(image, local, pointer_events),
-        SvgTag::Container(_) => container_hit(node, local, pointer_events, depth),
+        SvgTag::Container(_) => container_hit(node, local, pointer_events, depth, budget),
     };
     if hit { node.source_node } else { None }
 }
@@ -277,12 +295,13 @@ fn container_hit(
     local: Point2D<f32, ()>,
     pointer_events: PointerEvents,
     depth: usize,
+    budget: &mut HitTestBudget,
 ) -> bool {
     if !pointer_events.forces_bounding_box() {
         return false;
     }
     let point = kurbo::Point::new(local.x as f64, local.y as f64);
-    let bounds = local_bounds(node, depth).or_else(|| {
+    let bounds = local_bounds(node, depth, budget).or_else(|| {
         let viewport = node.viewport.as_ref()?;
         Some(match &viewport.viewport.view_box {
             Some(view_box) => kurbo::Rect::new(
@@ -403,8 +422,12 @@ fn stroke_area_contains(
 }
 
 /// The local-space bounding box of a node's painted content (its own paint plus children), used for `all`/`bounding-box`/`visible` hit areas and for ...
-fn local_bounds(node: &SvgNode, depth: usize) -> Option<kurbo::Rect> {
-    if depth >= MAX_HIT_TEST_DEPTH {
+fn local_bounds(
+    node: &SvgNode,
+    depth: usize,
+    budget: &mut HitTestBudget,
+) -> Option<kurbo::Rect> {
+    if depth >= MAX_HIT_TEST_DEPTH || !budget.spend_bounds_node() {
         return None;
     }
     let mut bounds: Option<kurbo::Rect> = match &node.tag {
@@ -423,7 +446,7 @@ fn local_bounds(node: &SvgNode, depth: usize) -> Option<kurbo::Rect> {
         SvgTag::Container(_) => None,
     };
     for child in &node.children {
-        if let Some(child_bounds) = child_bounds_in_parent(child, depth + 1) {
+        if let Some(child_bounds) = child_bounds_in_parent(child, depth + 1, budget) {
             bounds = Some(match bounds {
                 Some(bounds) => bounds.union(child_bounds),
                 None => child_bounds,
@@ -434,8 +457,12 @@ fn local_bounds(node: &SvgNode, depth: usize) -> Option<kurbo::Rect> {
 }
 
 /// A child's `local_bounds` mapped into its parent's coordinate space (nested-viewport mapping first, then the child's transforms).
-fn child_bounds_in_parent(child: &SvgNode, depth: usize) -> Option<kurbo::Rect> {
-    let mut bounds = local_bounds(child, depth)?;
+fn child_bounds_in_parent(
+    child: &SvgNode,
+    depth: usize,
+    budget: &mut HitTestBudget,
+) -> Option<kurbo::Rect> {
+    let mut bounds = local_bounds(child, depth, budget)?;
     if let Some(viewport) = &child.viewport {
         if let Some(view_box) = &viewport.viewport.view_box {
             let (sx, sy, ox, oy) = compute_viewbox_transform(
@@ -533,6 +560,7 @@ fn clip_allows(
     local: Point2D<f32, ()>,
     clip_paths: &HashMap<String, Arc<ClipPathDef>>,
     depth: usize,
+    budget: &mut HitTestBudget,
 ) -> bool {
     let point = kurbo::Point::new(local.x as f64, local.y as f64);
 
@@ -542,20 +570,28 @@ fn clip_allows(
         .as_ref()
         .and_then(|clip_path| clip_path.resolve(clip_paths))
     {
-        let bbox = local_bounds(node, depth).map(to_layout_rect);
-        if !clip_def_contains(clip_def, point, bbox, clip_paths, &mut Vec::new(), 0) {
+        let bbox = local_bounds(node, depth, budget).map(to_layout_rect);
+        if !clip_def_contains(
+            clip_def,
+            point,
+            bbox,
+            clip_paths,
+            &mut Vec::new(),
+            0,
+            budget,
+        ) {
             return false;
         }
     }
 
     if let Some(basic_shape) = &node.style.basic_shape_clip {
-        let bbox = local_bounds(node, depth).map(to_layout_rect);
+        let bbox = local_bounds(node, depth, budget).map(to_layout_rect);
         let Some(geometry) =
             basic_shape_clip_geometry(basic_shape, LayoutPoint::new(0.0, 0.0), bbox)
         else {
             return false;
         };
-        if !geometry_contains(&geometry, point) {
+        if !geometry_contains(&geometry, point, budget) {
             return false;
         }
     }
@@ -571,6 +607,7 @@ fn clip_def_contains(
     clip_paths: &HashMap<String, Arc<ClipPathDef>>,
     visited: &mut Vec<usize>,
     depth: usize,
+    budget: &mut HitTestBudget,
 ) -> bool {
     let key = clip_def as *const ClipPathDef as usize;
     if clip_def_guard(key, visited, depth) {
@@ -582,7 +619,7 @@ fn clip_def_contains(
         .clip_path
         .as_ref()
         .and_then(|clip_path| clip_path.resolve(clip_paths)) &&
-        !clip_def_contains(nested, point, bbox, clip_paths, visited, depth + 1)
+        !clip_def_contains(nested, point, bbox, clip_paths, visited, depth + 1, budget)
     {
         visited.pop();
         return false;
@@ -598,9 +635,18 @@ fn clip_def_contains(
         } else {
             clip_def.clip_rule
         };
+        let estimate = clip_leaf_segment_estimate(leaf);
+        if estimate > budget.remaining_clip_segments {
+            budget.remaining_clip_segments = 0;
+            // Fail open once the clip-work budget is exhausted, matching the shared clip guard policy.
+            has_geometry = true;
+            hit = true;
+            return;
+        }
+        budget.remaining_clip_segments -= estimate;
         if let Some(geometry) = leaf_clip_geometry(leaf, space, rule) {
             has_geometry = true;
-            if geometry_contains(&geometry, point) {
+            if geometry_contains_unbudgeted(&geometry, point) {
                 hit = true;
             }
         }
@@ -610,12 +656,63 @@ fn clip_def_contains(
     has_geometry && hit
 }
 
-/// Whether `point` is inside a resolved [`ClipGeometry`].
-fn geometry_contains(geometry: &ClipGeometry, point: kurbo::Point) -> bool {
+/// Conservative segment estimate for a clip leaf before building its geometry.
+fn clip_leaf_segment_estimate(leaf: crate::render::EffectLeaf<'_>) -> usize {
+    use crate::model::element::shape::Shape;
+    use crate::render::EffectLeaf;
+    match leaf {
+        EffectLeaf::Shape(Shape::Path(path)) => path.path.commands.len().max(1),
+        EffectLeaf::Shape(Shape::Polygon(polygon)) => polygon.points.len().saturating_add(1).max(1),
+        EffectLeaf::Shape(Shape::Polyline(polyline)) => polyline.points.len().max(1),
+        EffectLeaf::Shape(_) => 16,
+        EffectLeaf::Text(span) => span.glyphs.len().saturating_mul(8).max(1),
+        EffectLeaf::Image(_) => 4,
+    }
+}
+
+fn clip_geometry_segment_count(geometry: &ClipGeometry) -> usize {
+    match geometry {
+        ClipGeometry::Path { path, .. } => path.elements().len().max(1),
+        ClipGeometry::Rect { .. } => 4,
+        ClipGeometry::RoundedRect { .. } => 16,
+    }
+}
+
+fn clip_geometry_bounds_contains(geometry: &ClipGeometry, point: kurbo::Point) -> bool {
+    let bounds = match geometry {
+        ClipGeometry::RoundedRect { bounds, .. } |
+        ClipGeometry::Rect { bounds } |
+        ClipGeometry::Path { bounds, .. } => bounds,
+    };
+    let b = kurbo::Rect::new(
+        bounds.min.x as f64,
+        bounds.min.y as f64,
+        bounds.max.x as f64,
+        bounds.max.y as f64,
+    );
+    b.contains(point)
+}
+
+fn geometry_contains_unbudgeted(geometry: &ClipGeometry, point: kurbo::Point) -> bool {
     let Some(clip) = clip_geometry_to_complex_clip(geometry) else {
         return false;
     };
     fill_contains(&clip.path, point, clip.fill_rule)
+}
+
+/// Whether `point` is inside a resolved [`ClipGeometry`], bounded by the hit-test clip budget.
+fn geometry_contains(
+    geometry: &ClipGeometry,
+    point: kurbo::Point,
+    budget: &mut HitTestBudget,
+) -> bool {
+    let segments = clip_geometry_segment_count(geometry);
+    if segments > budget.remaining_clip_segments {
+        budget.remaining_clip_segments = 0;
+        return clip_geometry_bounds_contains(geometry, point);
+    }
+    budget.remaining_clip_segments -= segments;
+    geometry_contains_unbudgeted(geometry, point)
 }
 
 fn to_layout_rect(rect: kurbo::Rect) -> LayoutRect {

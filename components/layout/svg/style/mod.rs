@@ -20,7 +20,7 @@ use svgtypes::Color as SvgColor;
 
 use crate::context::LayoutContext;
 use crate::svg::primitives::attrs::{get_attr, parse_inline_style_prop};
-use crate::svg::primitives::css::{CssClassRules, apply_css_class_rules};
+use crate::svg::primitives::css::{CssClassRules, apply_css_class_rules, parse_pointer_events_value};
 use crate::svg::primitives::paint::{parse_css_color_or_current, parse_paint_order};
 use crate::svg::primitives::transforms::{css_transform_from_computed, parse_transform_str};
 
@@ -207,44 +207,63 @@ impl FromComputedValues for NodeStyle {
             filter: None,
             opacity: Opacity::new(values.get_effects().opacity),
             markers: None,
-            pointer_events: match values.get_inherited_ui().pointer_events {
-                style::computed_values::pointer_events::T::None => PointerEvents::None,
-                _ => PointerEvents::VisiblePainted,
-            },
+            pointer_events: pointer_events_from_computed(
+                values.get_inherited_ui().pointer_events,
+            ),
         })
     }
 }
 
-/// Apply the raw `pointer-events` presentation attribute / inline style.
-fn apply_pointer_events_attr(element: &ServoLayoutElement, style: &mut NodeStyle) {
+/// Map a Stylo computed `pointer-events` value through its CSS serialization so
+/// every variant supported by the build (auto/none and any SVG-only keywords) is preserved.
+fn pointer_events_from_computed(
+    value: style::computed_values::pointer_events::T,
+) -> PointerEvents {
+    use style_traits::ToCss;
+    parse_pointer_events_value(value.to_css_string().trim())
+        .unwrap_or(PointerEvents::VisiblePainted)
+}
+
+/// Apply the raw `pointer-events` inline style / presentation attribute.
+fn apply_pointer_events_attr(
+    element: &ServoLayoutElement,
+    css_rules: &CssClassRules,
+    style: &mut NodeStyle,
+    stylo_resolved: bool,
+) {
     let style_attr = get_attr(element, "style");
-    let Some(value) = get_attr(element, "pointer-events").or_else(|| {
-        style_attr
-            .as_ref()
-            .and_then(|s| parse_inline_style_prop(s, "pointer-events"))
-    }) else {
+    // Inline style has the highest CSS priority and supports every SVG keyword.
+    if let Some(pointer_events) = style_attr
+        .as_ref()
+        .and_then(|s| parse_inline_style_prop(s, "pointer-events"))
+        .and_then(|v| parse_pointer_events_value(v.trim()))
+    {
+        style.pointer_events = pointer_events;
+        return;
+    }
+    // A matching class rule already applied by `apply_css_class_rules` beats presentation attributes.
+    let class_sets_pointer_events = get_attr(element, "class").is_some_and(|classes| {
+        classes.split_whitespace().any(|class_name| {
+            css_rules.get(class_name).is_some_and(|props| {
+                props
+                    .get("pointer-events")
+                    .is_some_and(|value| parse_pointer_events_value(value.trim()).is_some())
+            })
+        })
+    });
+    if class_sets_pointer_events {
+        return;
+    }
+    // When Stylo resolved a non-default value, keep it (author CSS wins over attributes).
+    if stylo_resolved && style.pointer_events != PointerEvents::VisiblePainted {
+        return;
+    }
+    let Some(value) = get_attr(element, "pointer-events") else {
         return;
     };
     if let Some(pointer_events) = parse_pointer_events_value(value.trim()) {
         style.pointer_events = pointer_events;
     }
-}
-
-/// Parse a `pointer-events` keyword (ASCII case-insensitive, per CSS).
-fn parse_pointer_events_value(value: &str) -> Option<PointerEvents> {
-    Some(match value.to_ascii_lowercase().as_str() {
-        "none" => PointerEvents::None,
-        "auto" | "visiblepainted" => PointerEvents::VisiblePainted,
-        "visiblefill" => PointerEvents::VisibleFill,
-        "visiblestroke" => PointerEvents::VisibleStroke,
-        "visible" => PointerEvents::Visible,
-        "painted" => PointerEvents::Painted,
-        "fill" => PointerEvents::Fill,
-        "stroke" => PointerEvents::Stroke,
-        "all" => PointerEvents::All,
-        "bounding-box" => PointerEvents::BoundingBox,
-        _ => return None,
-    })
 }
 
 
@@ -336,11 +355,11 @@ pub(crate) fn build_style(
     let transforms: Vec<TransformOp> = [css_transform, attr_ops].concat();
     apply_css_class_rules(&element, css_rules, &mut style, &current_color);
     apply_presentation_attrs(&element, &mut style, &current_color, stylo_resolved);
-    apply_pointer_events_attr(&element, &mut style);
+    apply_pointer_events_attr(&element, css_rules, &mut style, stylo_resolved);
     if stylo_resolved {
         correct_invalid_stroke_width(&element, &mut style);
     }
-    correct_dash_offset_phase(&element, &mut style);
+    correct_dash_offset_phase(&element, &mut style, stylo_resolved);
     apply_render_hints_from_attrs(&element, &mut style);
     apply_clip_rule_attr(&element, &mut style);
     if let Some(inherited) = inherited {
