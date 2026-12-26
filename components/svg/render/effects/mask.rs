@@ -561,7 +561,9 @@ fn apply_nested_mask(
             let ly = svg_origin.y + s.bbox.y0 as f32 + (row as f32 + 0.5) / device_scale;
             let mx = (lx - nested.x) * nested.scale;
             let my = (ly - nested.y) * nested.scale;
-            let alpha: f32 = if mx < 0.0
+            let alpha: f32 = if !mx.is_finite()
+                || !my.is_finite()
+                || mx < 0.0
                 || my < 0.0
                 || mx >= nested.width as f32
                 || my >= nested.height as f32
@@ -570,7 +572,10 @@ fn apply_nested_mask(
             } else {
                 let mxi = mx as usize;
                 let myi = my as usize;
-                nested.data[((myi * nested_w + mxi) * 4) + 3] as f32 / 255.0
+                nested.data
+                    .get(((myi * nested_w + mxi) * 4) + 3)
+                    .copied()
+                    .unwrap_or(0) as f32 / 255.0
             };
             // Premultiplied RGBA: scale RGB by the same factor as alpha so the unpremultiplied color stays unchanged.
             out[idx + 0] = (out[idx + 0] as f32 * alpha).round() as u8;

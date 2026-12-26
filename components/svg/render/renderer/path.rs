@@ -452,7 +452,9 @@ pub(crate) fn rasterize_bez(
                 let ly = raster_y + (row as f32 + 0.5) / scale;
                 let mx = (lx - mask.x) * mask.scale;
                 let my = (ly - mask.y) * mask.scale;
-                let mask_alpha: f32 = if mx < 0.0 ||
+                let mask_alpha: f32 = if !mx.is_finite() ||
+                    !my.is_finite() ||
+                    mx < 0.0 ||
                     my < 0.0 ||
                     mx >= mask.width as f32 ||
                     my >= mask.height as f32
@@ -461,7 +463,10 @@ pub(crate) fn rasterize_bez(
                 } else {
                     let mxi = mx as usize;
                     let myi = my as usize;
-                    mask.data[((myi * mask_w + mxi) * 4) + 3] as f32 / 255.0
+                    mask.data
+                        .get(((myi * mask_w + mxi) * 4) + 3)
+                        .copied()
+                        .unwrap_or(0) as f32 / 255.0
                 };
                 // `rgba` is premultiplied (vello_cpu produces premultiplied pixels, and the raster is uploaded as PremultipliedAlpha), so scaling the mask into the ...
                 rgba[idx + 0] = (rgba[idx + 0] as f32 * mask_alpha).round() as u8;
