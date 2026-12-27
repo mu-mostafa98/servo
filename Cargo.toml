@@ -148,6 +148,7 @@ k12 = "0.5"
 keccak = "0.2"
 keyboard-types = { version = "0.8.3", features = ["serde", "webdriver"] }
 kurbo = { version = "0.13.1", features = ["euclid"] }
+lyon = { version = "1.0.19" }
 libc = "0.2"
 log = "0.4.32"
 mach2 = "0.7"
@@ -368,6 +369,7 @@ servo-media-streams = { version = "=0.8.0", path = "components/media/streams" }
 servo-media-traits = { version = "=0.8.0", path = "components/media/traits" }
 servo-media-webrtc = { version = "=0.8.0", path = "components/media/webrtc" }
 servo-tracing = { version = "=0.8.0", path = "components/servo_tracing" }
+servo-svg = { version = "=0.8.0", path = "components/svg" }
 servo-url = { version = "=0.8.0", path = "components/url" }
 servo-wakelock = { version = "=0.8.0", path = "components/wakelock" }
 servo-webvtt = { version = "=0.8.0", path = "components/webvtt" }
@@ -486,16 +488,14 @@ codegen-units = 1
 # content-security-policy = { path = "../rust-content-security-policy" }
 #
 # Or for Stylo:
-#
-# [patch."https://github.com/servo/stylo"]
-# selectors = { path = "../stylo/selectors" }
-# servo_arc = { path = "../stylo/servo_arc" }
-# stylo = { path = "../stylo/style" }
-# stylo_atoms = { path = "../stylo/stylo_atoms" }
-# stylo_dom = { path = "../stylo/stylo_dom" }
-# stylo_malloc_size_of = { path = "../stylo/malloc_size_of" }
-# stylo_static_prefs = { path = "../stylo/stylo_static_prefs" }
-# stylo_traits = { path = "../stylo/style_traits" }
+selectors = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+servo_arc = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_atoms = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_dom = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_malloc_size_of = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_static_prefs = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
+stylo_traits = { git = "https://github.com/mu-mostafa98/stylo", branch = "servo-svg-0.8.0-stylo-23" }
 #
 # Or for another Git dependency:
 #

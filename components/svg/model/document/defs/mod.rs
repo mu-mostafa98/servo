@@ -2,9 +2,13 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
+//! SVG definitions collected from `<defs>` — clip paths, masks, filters, gradients, patterns, and markers — plus the [`DefRef`] indirection used to ...
+
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::model::units::Id;
+use malloc_size_of_derive::MallocSizeOf;
 
 mod clip_path;
 mod filter;
@@ -13,20 +17,31 @@ mod marker;
 mod mask;
 mod pattern;
 
-pub use self::clip_path::ClipPathDef;
-pub use self::filter::FilterDef;
-pub use self::gradient::GradientDef;
-pub use self::marker::MarkerDef;
-pub use self::mask::MaskDef;
-pub use self::pattern::PatternDef;
+pub use self::clip_path::{ClipPathDef, ClipPathUnits};
+pub use self::filter::{
+    BlendMode, ColorChannel, ComponentTransfer, ComponentTransferFunc, ConvolveMatrix,
+    DiffuseLighting, EdgeMode, FeCompositeKind, FeImageKind, FilterDef, FilterPrimitive,
+    FilterPrimitiveNode, FilterUnits, LightSource, MAX_CONVOLVE_MATRIX_ORDER, MAX_TURBULENCE_OCTAVES,
+    MorphologyOperator, PrimitiveUnits, RegionValue, SpecularLighting, Turbulence, TurbulenceType,
+};
+pub use self::gradient::{
+    GradientDef, GradientExplicit, GradientLength, GradientStop, GradientUnits, LinearGradient,
+    RadialGradient, SpreadMethod,
+};
+pub use self::marker::{MarkerDef, MarkerOrient, MarkerUnits};
+pub use self::mask::{MaskContentUnits, MaskDef, MaskType, MaskUnits};
+pub use self::pattern::{PatternContentUnits, PatternDef, PatternLength, PatternUnits};
 
+/// A reference to a definition (clip-path, mask, filter, or marker): either a raw `#id` string ([`DefRef::Ref`]) or an already-bound typed [`Arc`] ...
+#[derive(Debug, MallocSizeOf)]
 pub enum DefRef<T> {
-    // Raw '#id' (without '#'), not resolved yet.
+    /// Raw `#id` (without the `#` prefix), not yet resolved.
     Ref(Id),
-    // Typed definition, resolved
-    Resolved(Arc<T>),
+    /// Typed definition handle, already bound (no lookup needed).
+    Resolved(#[conditional_malloc_size_of] Arc<T>),
 }
 
+// Manual `Clone` rather than a derived one: both variants clone without cloning `T` itself (`Arc<T>` clones the handle, `String` clones the id), so ...
 impl<T> Clone for DefRef<T> {
     fn clone(&self) -> Self {
         match self {
@@ -37,10 +52,11 @@ impl<T> Clone for DefRef<T> {
 }
 
 impl<T> DefRef<T> {
-    pub fn resolved(&self) -> Option<&T> {
+    /// Resolve this reference against a definition map at render time.
+    pub fn resolve<'a>(&'a self, map: &'a HashMap<String, Arc<T>>) -> Option<&'a T> {
         match self {
             DefRef::Resolved(def) => Some(def.as_ref()),
-            DefRef::Ref(_) => None,
+            DefRef::Ref(id) => map.get(id.as_str()).map(Arc::as_ref),
         }
     }
 }

@@ -490,6 +490,19 @@ impl SvgRasterizationTaskStore {
     }
 }
 
+#[derive(Clone, Copy, MallocSizeOf)]
+struct RawPixelCacheEntry {
+    #[ignore_malloc_size_of = "WebRender image key is a plain integer handle"]
+    key: WebRenderImageKey,
+    bytes: u64,
+    width: u32,
+    height: u32,
+    prefix: u64,
+}
+
+/// Upper bound on the total bytes cached in [`ImageCacheStore::raw_pixel_keys`].
+const RAW_PIXEL_CACHE_BYTES_LIMIT: u64 = 64 * 1024 * 1024;
+
 /// ## Image cache implementation.
 #[derive(MallocSizeOf)]
 struct ImageCacheStore {
@@ -515,6 +528,15 @@ struct ImageCacheStore {
     /// The [`RasterImage`] used for the broken image icon, initialized lazily, only when necessary.
     #[conditional_malloc_size_of]
     broken_image_icon_image: OnceCell<Option<Arc<RasterImage>>>,
+
+    /// Raw-pixel images uploaded directly (e.g.
+    raw_pixel_keys: FxHashMap<u64, RawPixelCacheEntry>,
+
+    /// Total bytes currently cached in `raw_pixel_keys`.
+    raw_pixel_bytes: u64,
+
+    /// LRU order of `raw_pixel_keys`: the front is least-recently-used and the back is most-recently-used.
+    raw_pixel_insertion_order: VecDeque<u64>,
 
     /// Cross-process `Paint` API instance.
     paint_api: CrossProcessPaintApi,
@@ -860,6 +882,9 @@ impl ImageCacheFactory for ImageCacheFactoryImpl {
                 vector_images: FxHashMap::default(),
                 rasterized_vector_images: FxHashMap::default(),
                 broken_image_icon_image: OnceCell::new(),
+                raw_pixel_keys: FxHashMap::default(),
+                raw_pixel_bytes: 0,
+                raw_pixel_insertion_order: VecDeque::new(),
                 paint_api: paint_api.clone(),
                 pipeline_id,
                 webview_id,
@@ -947,6 +972,108 @@ impl ImageCache for ImageCacheImpl {
         store
             .paint_api
             .generate_image_key_blocking(store.webview_id)
+    }
+
+    fn upload_raw_pixels(
+        &self,
+        hash: u64,
+        data: Arc<Vec<u8>>,
+        width: u32,
+        height: u32,
+    ) {
+        let bytes = data.len() as u64;
+        let prefix = {
+            let mut prefix_bytes = [0u8; 8];
+            let take = data.len().min(8);
+            prefix_bytes[..take].copy_from_slice(&data[..take]);
+            u64::from_le_bytes(prefix_bytes)
+        };
+        let mut store = self.store.lock();
+        if let Some(existing) = store.raw_pixel_keys.get(&hash).copied() {
+            if existing.bytes == bytes &&
+                existing.width == width &&
+                existing.height == height &&
+                existing.prefix == prefix
+            {
+                return;
+            }
+            // Hash collision with different metadata/content prefix: drop the old map entry so
+            // this upload gets its own key (existing display items keep their old image key).
+            if let Some(old_entry) = store.raw_pixel_keys.remove(&hash) {
+                store.raw_pixel_bytes = store.raw_pixel_bytes.saturating_sub(old_entry.bytes);
+                if let Some(pos) = store
+                    .raw_pixel_insertion_order
+                    .iter()
+                    .position(|ordered_hash| *ordered_hash == hash)
+                {
+                    store.raw_pixel_insertion_order.remove(pos);
+                }
+            }
+        }
+        let frame = ImageFrame {
+            delay: None,
+            byte_range: 0..data.len(),
+            width,
+            height,
+        };
+        let mut image = RasterImage {
+            metadata: ImageMetadata { width, height },
+            format: PixelFormat::RGBA8,
+            frames: vec![frame],
+            bytes: data,
+            id: None,
+            cors_status: CorsStatus::Unsafe,
+            load_time: None,
+            is_opaque: false,
+            loop_count: None,
+        };
+        if let Some(key) = store
+            .paint_api
+            .generate_image_key_blocking(store.webview_id)
+        {
+            set_webrender_image_key(&store.paint_api, &mut image, key);
+            store.raw_pixel_keys.insert(hash, RawPixelCacheEntry {
+                key,
+                bytes,
+                width,
+                height,
+                prefix,
+            });
+            store.raw_pixel_bytes += bytes;
+            store.raw_pixel_insertion_order.push_back(hash);
+        }
+
+        // Bound the cache: evict least-recently-used entries (the front of the queue) until we're back under the byte limit, deleting their WebRender images.
+        let mut evicted = Vec::new();
+        while store.raw_pixel_bytes > RAW_PIXEL_CACHE_BYTES_LIMIT &&
+            store.raw_pixel_insertion_order.len() > 1
+        {
+            let Some(oldest_hash) = store.raw_pixel_insertion_order.pop_front() else {
+                break;
+            };
+            if let Some(old_entry) = store.raw_pixel_keys.remove(&oldest_hash) {
+                store.raw_pixel_bytes -= old_entry.bytes;
+                evicted.push(ImageUpdate::DeleteImage(old_entry.key));
+            }
+        }
+        if !evicted.is_empty() {
+            store.paint_api
+                .update_images(store.webview_id.into(), evicted.into());
+        }
+    }
+
+    fn raw_pixel_image_key(&self, hash: u64) -> Option<WebRenderImageKey> {
+        let mut store = self.store.lock();
+        let key = store.raw_pixel_keys.get(&hash).copied()?.key;
+        if let Some(pos) = store
+            .raw_pixel_insertion_order
+            .iter()
+            .position(|&ordered_hash| ordered_hash == hash)
+        {
+            store.raw_pixel_insertion_order.remove(pos);
+            store.raw_pixel_insertion_order.push_back(hash);
+        }
+        Some(key)
     }
 
     fn get_image(
@@ -1416,6 +1543,11 @@ impl ImageCacheStore {
                     .and_then(|icon| icon.id)
                     .map(ImageUpdate::DeleteImage),
             )
+            .chain(
+                self.raw_pixel_keys
+                    .values()
+                    .map(|entry| ImageUpdate::DeleteImage(entry.key)),
+            )
             .collect();
         if !deletions.is_empty() {
             self.paint_api
@@ -1430,6 +1562,9 @@ impl ImageCacheStore {
         self.svg_rasterization_task_store = Default::default();
         self.pending_loads = Default::default();
         self.key_cache = Default::default();
+        self.raw_pixel_keys = Default::default();
+        self.raw_pixel_bytes = 0;
+        self.raw_pixel_insertion_order = Default::default();
 
         let _ = self.broken_image_icon_image.take();
     }

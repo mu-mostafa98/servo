@@ -1,0 +1,136 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+//! Bounded cache of CPU-rasterized SVG shape pixels.
+
+use std::sync::{Arc, Mutex};
+
+use hashlink::LinkedHashMap;
+use servo_svg::{CachedRaster, RasterCache};
+
+/// Byte budget for cached raster pixels.
+const RASTER_CACHE_BYTES_LIMIT: usize = 64 * 1024 * 1024;
+
+#[derive(Default)]
+struct CacheState {
+    entries: LinkedHashMap<u64, Arc<CachedRaster>>,
+    /// Sum of `data.len()` for every entry.
+    bytes: usize,
+}
+
+/// The layout-thread raster cache, shared across reflows through the [`crate::context::LayoutContext`] (like the SVG subtree cache).
+pub(crate) struct RasterCacheImpl {
+    state: Mutex<CacheState>,
+    /// Byte budget; injectable so tests can exercise eviction cheaply.
+    bytes_limit: usize,
+}
+
+impl Default for RasterCacheImpl {
+    fn default() -> Self {
+        Self {
+            state: Mutex::default(),
+            bytes_limit: RASTER_CACHE_BYTES_LIMIT,
+        }
+    }
+}
+
+impl RasterCacheImpl {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    #[cfg(test)]
+    fn with_limit(bytes_limit: usize) -> Self {
+        Self {
+            state: Mutex::default(),
+            bytes_limit,
+        }
+    }
+}
+
+impl RasterCache for RasterCacheImpl {
+    fn get(&self, key: u64) -> Option<Arc<CachedRaster>> {
+        // A poisoned lock degrades to a cache miss/bypass rather than panicking the layout thread.
+        let mut state = self.state.lock().ok()?;
+        let raster = state.entries.get(&key).cloned()?;
+        state.entries.to_back(&key);
+        Some(raster)
+    }
+
+    fn put(&self, key: u64, raster: Arc<CachedRaster>) {
+        if raster.data.len() > self.bytes_limit {
+            return;
+        }
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        if let Some(previous) = state.entries.remove(&key) {
+            state.bytes = state.bytes.saturating_sub(previous.data.len());
+        }
+        state.bytes += raster.data.len();
+        state.entries.insert(key, raster);
+        while state.bytes > self.bytes_limit {
+            let Some((_oldest, entry)) = state.entries.pop_front() else {
+                break;
+            };
+            state.bytes = state.bytes.saturating_sub(entry.data.len());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn raster(bytes: usize) -> Arc<CachedRaster> {
+        Arc::new(CachedRaster {
+            width: 1,
+            height: 1,
+            scale: 1.0,
+            content_hash: 1,
+            key_check: 1,
+            data: Arc::new(vec![0u8; bytes]),
+        })
+    }
+
+    #[test]
+    fn get_returns_stored_raster() {
+        let cache = RasterCacheImpl::with_limit(1000);
+        assert!(cache.get(7).is_none());
+        cache.put(7, raster(4));
+        let hit = cache.get(7).expect("entry present");
+        assert_eq!(hit.data.len(), 4);
+    }
+
+    #[test]
+    fn put_replaces_and_accounts_bytes() {
+        let cache = RasterCacheImpl::with_limit(1000);
+        cache.put(1, raster(10));
+        cache.put(1, raster(6));
+        let state = cache.state.lock().unwrap();
+        assert_eq!(state.entries.len(), 1);
+        assert_eq!(state.bytes, 6);
+    }
+
+    #[test]
+    fn evicts_least_recently_used_over_budget() {
+        let cache = RasterCacheImpl::with_limit(10);
+        cache.put(1, raster(6));
+        cache.put(2, raster(6));
+        assert!(cache.get(1).is_none(), "oldest entry evicted");
+        assert!(cache.get(2).is_some(), "newest entry kept");
+    }
+
+    #[test]
+    fn get_touches_lru_order() {
+        let cache = RasterCacheImpl::with_limit(10);
+        cache.put(1, raster(4));
+        cache.put(2, raster(4));
+        assert!(cache.get(1).is_some());
+        cache.put(3, raster(4));
+        assert!(cache.get(1).is_some(), "recently used entry survives");
+        assert!(cache.get(2).is_none(), "untouched entry evicted");
+        assert!(cache.get(3).is_some());
+    }
+}

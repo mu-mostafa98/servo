@@ -170,6 +170,15 @@ pub trait PlatformFontMethods: Sized {
     fn table_for_tag(&self, _: Tag) -> Option<FontTable>;
     fn typographic_bounds(&self, _: GlyphId) -> Rect<f32>;
 
+    /// Return the flattened outline of a glyph as a list of closed contours.
+    fn glyph_outline(
+        &self,
+        _glyph_id: GlyphId,
+        _font_size_px: f32,
+    ) -> Option<Vec<Vec<(f32, f32)>>> {
+        None
+    }
+
     /// Get the necessary [`FontInstanceFlags`] for this font.
     fn webrender_font_instance_flags(&self) -> FontInstanceFlags;
 
@@ -428,6 +437,15 @@ impl Font {
             .write()
             .entry(painter_id)
             .or_insert_with(|| font_context.create_font_instance_key(self, painter_id))
+    }
+
+    /// Return the flattened outline of a glyph, scaled to `font_size_px` CSS pixels, in SVG user-space orientation.
+    pub fn glyph_outline(
+        &self,
+        glyph_id: GlyphId,
+        font_size_px: f32,
+    ) -> Option<Vec<Vec<(f32, f32)>>> {
+        self.handle.glyph_outline(glyph_id, font_size_px)
     }
 
     /// Return the data for this `Font`. Note that this is currently highly inefficient for system
