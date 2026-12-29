@@ -311,6 +311,7 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
             inherited_color,
             vw,
             vh,
+            node == root_node,
         );
         let id = extract_id(&element);
         let (children, cross_ref) = resolve::resolve_children(

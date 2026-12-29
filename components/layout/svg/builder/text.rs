@@ -64,7 +64,7 @@ pub(crate) fn build_text_node<'dom>(
             css_text_anchor(node, context),
         )?;
         shape_text_span(&mut span, node, context);
-        let (style, transforms, _color) = build_style(node, context, css_rules, None, None, view_width, view_height);
+        let (style, transforms, _color) = build_style(node, context, css_rules, None, None, view_width, view_height, false);
         let id = extract_id(&element);
         return Some((
             SvgNode {
@@ -87,7 +87,7 @@ pub(crate) fn build_text_node<'dom>(
         if let Some(p) = &placement {
             place_on_path(&mut span, &p.path, p.start_offset, p.anchor);
         }
-        let (style, transforms, _color) = build_style(node, context, css_rules, None, None, view_width, view_height);
+        let (style, transforms, _color) = build_style(node, context, css_rules, None, None, view_width, view_height, false);
         let id = extract_id(&element);
         return Some((
             SvgNode {
@@ -188,7 +188,7 @@ pub(crate) fn build_text_node<'dom>(
         if is_text_path {
             // A `<textPath>` run is already positioned on the path; it does not take part in the horizontal pen / vertical dy flow.
             let (run_style, run_transforms, _color) =
-                build_style(run_node, context, css_rules, None, None, view_width, view_height);
+                build_style(run_node, context, css_rules, None, None, view_width, view_height, false);
             let run_id = extract_id(&run_node.as_element()?);
             children.push(Arc::new(SvgNode {
                 id: run_id,
@@ -234,7 +234,7 @@ pub(crate) fn build_text_node<'dom>(
             pen += span.total_advance();
         }
         let (run_style, run_transforms, _color) =
-            build_style(run_node, context, css_rules, None, None, view_width, view_height);
+            build_style(run_node, context, css_rules, None, None, view_width, view_height, false);
         let run_id = extract_id(&run_node.as_element()?);
         children.push(Arc::new(SvgNode {
             id: run_id,
@@ -247,7 +247,7 @@ pub(crate) fn build_text_node<'dom>(
         }));
     }
 
-    let (style, transforms, _color) = build_style(node, context, css_rules, None, None, view_width, view_height);
+    let (style, transforms, _color) = build_style(node, context, css_rules, None, None, view_width, view_height, false);
     let id = extract_id(&element);
     Some((
         SvgNode {

@@ -321,6 +321,7 @@ pub(crate) fn build_style(
     inherited_color: Option<SvgColor>,
     view_width: f32,
     view_height: f32,
+    is_root_svg: bool,
 ) -> (NodeStyle, Vec<TransformOp>, SvgColor) {
     let Some(element) = node.as_element() else {
         return (NodeStyle::default(), Vec::new(), SvgColor::black());
@@ -346,7 +347,13 @@ pub(crate) fn build_style(
     let (mut style, css_transform) = match computed.as_ref() {
         Some(computed) => (
             NodeStyle::from_computed_values(computed, &current_color).unwrap_or_default(),
-            css_transform_from_computed(computed, view_width, view_height),
+            // The root `<svg>` element's CSS transform is applied by the outer CSS box
+            // (layout/WebRender); applying it again inside the SVG engine would double it.
+            if is_root_svg {
+                Vec::new()
+            } else {
+                css_transform_from_computed(computed, view_width, view_height)
+            },
         ),
         None => (NodeStyle::default(), Vec::new()),
     };

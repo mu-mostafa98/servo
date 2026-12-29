@@ -14,16 +14,55 @@ pub(crate) fn css_transform_from_computed(
     reference_height: f32,
 ) -> Vec<TransformOp> {
     use style::values::computed::Length as ComputedLength;
-    use style::values::generics::transform::ToAbsoluteLength;
+    use style::values::generics::transform::{
+        GenericRotate, GenericScale, GenericTranslate, ToAbsoluteLength,
+    };
 
     let list = &values.get_box().transform;
-    if list.0.is_empty() {
-        return Vec::new();
-    }
-    // `translate()`/`translateX()`/`translateY()` percentages resolve against the same reference box as `transform-origin` (the default `transform-box ...
-    let ops = convert_transform_operations(&list.0, reference_width, reference_height);
+    let mut ops = Vec::new();
 
-    // `transform-origin` applies to the CSS `transform` property only (the SVG `transform` attribute always transforms about the coordinate origin).
+    // CSS Transforms Level 2 individual properties apply before the transform list:
+    // translate, rotate, scale, then `transform`.
+    if let GenericTranslate::Translate(x, y, _) = values.get_translate() {
+        let tx = ToAbsoluteLength::to_pixel_length(
+            x,
+            Some(ComputedLength::new(reference_width)),
+        )
+        .unwrap_or(0.0);
+        let ty = ToAbsoluteLength::to_pixel_length(
+            y,
+            Some(ComputedLength::new(reference_height)),
+        )
+        .unwrap_or(0.0);
+        ops.push(TransformOp::Translate(tx, ty));
+    }
+    match values.get_rotate() {
+        GenericRotate::Rotate(angle) => {
+            ops.push(TransformOp::Rotate(angle.degrees(), 0.0, 0.0));
+        },
+        GenericRotate::Rotate3D(x, y, z, angle) if *x == 0.0 && *y == 0.0 && *z != 0.0 => {
+            // Rotation about the z axis is the only 3D rotation representable in SVG 2D.
+            let deg = if *z > 0.0 { angle.degrees() } else { -angle.degrees() };
+            ops.push(TransformOp::Rotate(deg, 0.0, 0.0));
+        },
+        _ => {},
+    }
+    if let GenericScale::Scale(sx, sy, _) = values.get_scale() {
+        ops.push(TransformOp::Scale(*sx, *sy));
+    }
+    if !list.0.is_empty() {
+        // `translate()`/`translateX()`/`translateY()` percentages resolve against the same reference box as `transform-origin` (the default `transform-box ...
+        ops.extend(convert_transform_operations(
+            &list.0,
+            reference_width,
+            reference_height,
+        ));
+    }
+    if ops.is_empty() {
+        return ops;
+    }
+
+    // `transform-origin` applies to CSS transforms (including individual properties); the SVG `transform` attribute transforms about the coordinate origin.
     let origin = &values.get_box().transform_origin;
     let ox = ToAbsoluteLength::to_pixel_length(
         &origin.horizontal,
