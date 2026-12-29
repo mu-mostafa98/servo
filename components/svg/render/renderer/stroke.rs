@@ -584,8 +584,19 @@ pub(crate) fn stroke_rect(
                     mode: ClipMode::Clip,
                 },
             );
-            let inner_radii = deflate_radii(r, stroke_width_x, stroke_width_y);
-            let inner_bounds = deflate_rect(outer_bounds, stroke_width_x, stroke_width_y);
+            // For a full ellipse/circle, Skia offsets the inner contour across the
+            // centre, producing a hole of radius `half - radius` (|r - half|); the
+            // deflation amount is therefore the original shape width/height, not the
+            // stroke width. Rounded rectangles keep the normal `stroke_width` deflation.
+            let full_ellipse = (r.top_left.width * 2.0 - outer_bounds.size().width).abs() <= 0.01 &&
+                (r.top_left.height * 2.0 - outer_bounds.size().height).abs() <= 0.01;
+            let (deflate_x, deflate_y) = if full_ellipse {
+                (bounds.size().width, bounds.size().height)
+            } else {
+                (stroke_width_x, stroke_width_y)
+            };
+            let inner_radii = deflate_radii(r, deflate_x, deflate_y);
+            let inner_bounds = deflate_rect(outer_bounds, deflate_x, deflate_y);
             let inner_clip = ctx.wr.define_clip_rounded_rect(
                 ctx.spatial_id,
                 ComplexClipRegion {
@@ -642,9 +653,27 @@ pub(crate) fn stroke_rect(
     } else if let Some(PaintServer::Gradient(def)) = &paint {
         let def = Arc::clone(def);
         // Gradient border: clip a full-rect gradient fill to a band between the outer shape outline (with radii for circles/ellipses) and the inset inner ...
-        let inner_bounds = deflate_rect(bounds, half_x, half_y);
-        // Compute inner radii for the clip-out (outer radii shrunk by half the stroke width).
-        let inner_radii = radii.map(|r| deflate_radii(r, half_x, half_y));
+        // For full ellipses whose stroke half-width exceeds both radii, Skia's
+        // inverted inner contour leaves a hole of radius `half - radius`, so
+        // deflate the outer shape by the original bounds width/height.
+        let full_ellipse_with_hole = radii.is_some_and(|r| {
+            (r.top_left.width * 2.0 - bounds.size().width).abs() <= 0.01 &&
+                (r.top_left.height * 2.0 - bounds.size().height).abs() <= 0.01 &&
+                half_x > r.top_left.width &&
+                half_y > r.top_left.height
+        });
+        let (inner_bounds, inner_radii) = if full_ellipse_with_hole {
+            let or = outer_radii.expect("radii present in the ring branch");
+            (
+                deflate_rect(outer_bounds, bounds.size().width, bounds.size().height),
+                Some(deflate_radii(or, bounds.size().width, bounds.size().height)),
+            )
+        } else {
+            (
+                deflate_rect(bounds, half_x, half_y),
+                radii.map(|r| deflate_radii(r, half_x, half_y)),
+            )
+        };
 
         let outer_clip = if let Some(r) = outer_radii {
             let clip_id = ctx.wr.define_clip_rounded_rect(
