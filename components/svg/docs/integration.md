@@ -7,7 +7,7 @@ model in `components/svg/`. It does not rasterize — it *builds* an
 
 ## Public surface
 
-[`mod.rs`](mod.rs) is the only public API. `build_svg_tree(node, context, w, h)`
+[`mod.rs`](../../layout/svg/mod.rs) is the only public API. `build_svg_tree(node, context, w, h)`
 is the single entry point (called from `crate::replaced`). Everything else is
 `pub(crate)`.
 
@@ -19,13 +19,13 @@ own**. The whole SVG is laid out and painted from the single box of the root
 the resulting tree. That one decision forces three carve-outs in the rest of
 layout/script, and they must stay in sync:
 
-1. **Box creation** — [`dom_traversal.rs`](../dom_traversal.rs) returns early for
+1. **Box creation** — [`dom_traversal.rs`](../../layout/dom_traversal.rs) returns early for
    any non-`<svg>` SVG element so it never becomes a box.
-2. **Damage** — [`traversal.rs`](../traversal.rs) upgrades any restyle damage on
+2. **Damage** — [`traversal.rs`](../../layout/traversal.rs) upgrades any restyle damage on
    an SVG element to `DescendantHasBoxDamage` so a `fill`/`stroke`/… change walks
    up to the `<svg>` box and re-runs the build.
 3. **Animation** — `AnimationManager::has_rendered_svg_ancestor`
-   ([`animation_manager.rs`](../../../script/dom/document/animation_manager.rs))
+   ([`animation_manager.rs`](../../script/dom/document/animation_manager.rs))
    keeps animations on boxless SVG children running while their nearest `<svg>`
    ancestor is on screen.
 
@@ -37,10 +37,10 @@ account for SVG children being boxless.
 
 | Layer | Role | Pattern |
 |---|---|---|
-| [`builder`](builder/) | Orchestrates the build: the `SvgTreeBuilder` struct, tag dispatch, and definition-map collection | Builder |
-| [`defines`](defines/) | Collects `<defs>` contents into typed maps (gradients, patterns, clip-paths, masks, filters, markers) | Strategy — `DefinitionParser` trait + one parser type per definition |
-| [`primitives`](primitives/) | Leaf parsers with no dependency on the build: attribute parsing, geometry, text, paint, CSS, viewport, transforms | Functions |
-| [`style`](style/) | Turns a Servo `ComputedValues` into the model's `NodeStyle` (fill, stroke, paint servers, filter, marker, clip, mask) | Functions |
+| [`builder`](../../layout/svg/builder/) | Orchestrates the build: the `SvgTreeBuilder` struct, tag dispatch, and definition-map collection | Builder |
+| [`defines`](../../layout/svg/defines/) | Collects `<defs>` contents into typed maps (gradients, patterns, clip-paths, masks, filters, markers) | Strategy — `DefinitionParser` trait + one parser type per definition |
+| [`primitives`](../../layout/svg/primitives/) | Leaf parsers with no dependency on the build: attribute parsing, geometry, text, paint, CSS, viewport, transforms | Functions |
+| [`style`](../../layout/svg/style/) | Turns a Servo `ComputedValues` into the model's `NodeStyle` (fill, stroke, paint servers, filter, marker, clip, mask) | Functions |
 
 ## Dependency direction
 
@@ -84,7 +84,7 @@ that resolves to neither a gradient nor a pattern uses its fallback color, or �
 with no fallback — drops the paint layer; a clip/mask/filter/marker that fails
 to resolve is dropped.
 
-Within [`builder`](builder/):
+Within [`builder`](../../layout/svg/builder/):
 
 | Module | Role |
 |---|---|
@@ -96,7 +96,7 @@ Within [`builder`](builder/):
 ## Incremental build (Level 2)
 
 `build_svg_tree` re-runs on every box rebuild. To avoid rebuilding unchanged
-subtrees, the builder keeps a persistent cache ([`SvgSubtreeCache`](mod.rs)) on
+subtrees, the builder keeps a persistent cache ([`SvgSubtreeCache`](../../layout/svg/mod.rs)) on
 the layout thread (surfaced per reflow through `LayoutContext::svg_subtree_cache`),
 keyed by `OpaqueNode`. A subtree is reused when, for the DOM node that produced it:
 
@@ -108,15 +108,15 @@ keyed by `OpaqueNode`. A subtree is reused when, for the DOM node that produced 
 - the viewport reference dimensions (`vw`/`vh`) match,
 - the inherited `currentColor` matches,
 - for a `<use>`, its referenced target's version + computed style match
-  ([`CrossRefFingerprint`](mod.rs)), and
+  ([`CrossRefFingerprint`](../../layout/svg/mod.rs)), and
 - the root's class-based `<style>` rules match (a `<style>` edit clears the
   whole root's cache).
 
-Each key is checked in turn and a [`CacheMiss`](mod.rs) reason reports which one
+Each key is checked in turn and a [`CacheMiss`](../../layout/svg/mod.rs) reason reports which one
 mismatched (`SubtreeDirty` / `Viewport` / `CurrentColor` / `ComputedStyle` /
 `ReferencedTarget`).
 
-Cross-references are triaged by a [`CrossRef`](builder/mod.rs) state threaded up
+Cross-references are triaged by a [`CrossRef`](../../layout/svg/builder/mod.rs) state threaded up
 from the leaves: `None` caches normally, `Simple` (a single `<use>` whose target
 is itself cross-reference-free) caches keyed on the target's fingerprint, and
 `Complex` (a `<textPath>`, or a `<use>` whose target contains a cross-reference,
@@ -135,7 +135,7 @@ make a changed style look unchanged.
 
 ## Style layering
 
-[`style`](style/) splits a top-level `build_style` (computed values →
+[`style`](../../layout/svg/style/) splits a top-level `build_style` (computed values →
 `NodeStyle`) from per-attribute submodules: `fill`, `stroke`, `filter`, and
 `marker`. The paint-server machinery itself (`fill`/`stroke` → `PaintServer`)
 lives in the model (`servo_svg::style`), not here — this layer only *decides*

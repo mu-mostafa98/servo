@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "docs": {
+    "index": "components/svg/docs/README.md",
+    "architecture": "components/svg/docs/architecture.md",
+    "data_model": "components/svg/docs/data-model.md",
+    "integration": "components/svg/docs/integration.md",
+    "features_attributes": "components/svg/docs/features/svg-attributes.md",
+    "features_list": "components/svg/docs/features/svg-list.md"
+  },
+  "elements": {
+    "svg": {
+      "parse": [
+        "components/layout/svg/primitives/viewport.rs"
+      ],
+      "build": [
+        "components/layout/svg/builder/mod.rs",
+        "components/layout/svg/builder/resolve.rs"
+      ],
+      "render": [
+        "components/svg/render/traversal.rs"
+      ],
+      "note": "root/nested viewport, viewBox/preserveAspectRatio, CSS transforms applied by outer box for root"
+    },
+    "g": {
+      "build": [
+        "components/layout/svg/builder/mod.rs"
+      ],
+      "render": [
+        "components/svg/render/traversal.rs",
+        "components/svg/render/effects/group.rs"
+      ],
+      "note": "container / groups / group opacity & masks"
+    },
+    "defs": {
+      "build": [
+        "components/layout/svg/builder/mod.rs",
+        "components/layout/svg/defines/mod.rs"
+      ],
+      "render": [],
+      "note": "definition collection; children are not rendered directly"
+    },
+    "symbol": {
+      "build": [
+        "components/layout/svg/builder/resolve.rs",
+        "components/layout/svg/defines/marker.rs"
+      ],
+      "render": [
+        "components/svg/render/traversal.rs"
+      ],
+      "note": "re-usable viewBox container instantiated by <use>"
+    },
+    "use": {
+      "build": [
+        "components/layout/svg/builder/resolve.rs",
+        "components/layout/svg/defines/mod.rs"
+      ],
+      "render": [
+        "components/svg/render/traversal.rs"
+      ],
+      "note": "shadow tree expansion, href depth/cycle guards, source_node retargeting"
+    },
+    "switch": {
+      "build": [
+        "components/layout/svg/builder/resolve.rs"
+      ],
+      "render": [
+        "components/svg/render/traversal.rs"
+      ],
+      "note": "conditional container (systemLanguage/requiredExtensions)"
+    },
+    "rect": {
+      "parse": [
+        "components/layout/svg/primitives/geometry.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/rect.rs"
+      ],
+      "note": "axis-aligned rectangle; rounded-corner radii"
+    },
+    "circle": {
+      "parse": [
+        "components/layout/svg/primitives/geometry.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/circle.rs",
+        "components/svg/render/renderer/ellipse.rs",
+        "components/svg/render/renderer/rect.rs",
+        "components/svg/render/renderer/stroke.rs"
+      ],
+      "note": "converted to ellipse/rounded-rect geometry; thick-stroke ring uses Skia-compatible inner hole"
+    },
+    "ellipse": {
+      "parse": [
+        "components/layout/svg/primitives/geometry.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/ellipse.rs",
+        "components/svg/render/renderer/rect.rs",
+        "components/svg/render/renderer/stroke.rs"
+      ]
+    },
+    "line": {
+      "parse": [
+        "components/layout/svg/primitives/geometry.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/line.rs"
+      ]
+    },
+    "polyline": {
+      "parse": [
+        "components/layout/svg/primitives/geometry.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/polyline.rs",
+        "components/svg/render/renderer/path.rs"
+      ]
+    },
+    "polygon": {
+      "parse": [
+        "components/layout/svg/primitives/geometry.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/polygon.rs",
+        "components/svg/render/renderer/path.rs"
+      ]
+    },
+    "path": {
+      "parse": [
+        "components/layout/svg/primitives/geometry.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/path.rs"
+      ]
+    },
+    "text": {
+      "parse": [
+        "components/layout/svg/primitives/text.rs"
+      ],
+      "build": [
+        "components/layout/svg/builder/text.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/text.rs"
+      ]
+    },
+    "tspan": {
+      "parse": [
+        "components/layout/svg/primitives/text.rs"
+      ],
+      "build": [
+        "components/layout/svg/builder/text.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/text.rs"
+      ]
+    },
+    "textPath": {
+      "parse": [
+        "components/layout/svg/primitives/text.rs"
+      ],
+      "build": [
+        "components/layout/svg/builder/text.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/text.rs"
+      ]
+    },
+    "image": {
+      "parse": [
+        "components/layout/svg/builder/image.rs"
+      ],
+      "build": [
+        "components/layout/svg/builder/image.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/image.rs"
+      ]
+    },
+    "linearGradient": {
+      "parse": [
+        "components/layout/svg/defines/gradient.rs"
+      ],
+      "build": [
+        "components/layout/svg/defines/gradient.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/gradient.rs",
+        "components/svg/render/renderer/path.rs"
+      ]
+    },
+    "radialGradient": {
+      "parse": [
+        "components/layout/svg/defines/gradient.rs"
+      ],
+      "build": [
+        "components/layout/svg/defines/gradient.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/gradient.rs",
+        "components/svg/render/renderer/path.rs"
+      ]
+    },
+    "stop": {
+      "parse": [
+        "components/layout/svg/defines/gradient.rs"
+      ],
+      "build": [
+        "components/layout/svg/defines/gradient.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/gradient.rs"
+      ]
+    },
+    "pattern": {
+      "parse": [
+        "components/layout/svg/defines/pattern.rs"
+      ],
+      "build": [
+        "components/layout/svg/defines/pattern.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/pattern.rs"
+      ]
+    },
+    "clipPath": {
+      "parse": [
+        "components/layout/svg/defines/clip_path.rs"
+      ],
+      "build": [
+        "components/layout/svg/defines/clip_path.rs"
+      ],
+      "render": [
+        "components/svg/render/effects/clip.rs",
+        "components/svg/render/hit_test.rs"
+      ]
+    },
+    "mask": {
+      "parse": [
+        "components/layout/svg/defines/mask.rs"
+      ],
+      "build": [
+        "components/layout/svg/defines/mask.rs"
+      ],
+      "render": [
+        "components/svg/render/effects/mask.rs",
+        "components/svg/render/effects/group.rs"
+      ]
+    },
+    "filter": {
+      "parse": [
+        "components/layout/svg/defines/filter.rs"
+      ],
+      "build": [
+        "components/layout/svg/defines/filter.rs"
+      ],
+      "render": [
+        "components/svg/render/effects/filter.rs",
+        "components/svg/render/traversal.rs"
+      ]
+    },
+    "fe*": {
+      "parse": [
+        "components/layout/svg/defines/filter.rs"
+      ],
+      "build": [
+        "components/layout/svg/defines/filter.rs"
+      ],
+      "render": [
+        "components/svg/render/effects/filter.rs"
+      ],
+      "note": "filter primitives (feGaussianBlur, feOffset, feFlood, feColorMatrix, feBlend, feComposite, feMerge, feComponentTransfer, feTile, feMorphology, feDisplacementMap, feImage, feConvolveMatrix, feTurbulence, feDiffuseLighting, feSpecularLighting)"
+    },
+    "marker": {
+      "parse": [
+        "components/layout/svg/defines/marker.rs"
+      ],
+      "build": [
+        "components/layout/svg/defines/marker.rs"
+      ],
+      "render": [
+        "components/svg/render/traversal.rs"
+      ]
+    }
+  }
+}

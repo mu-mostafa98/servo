@@ -1,0 +1,415 @@
+{
+  "families": {
+    "fill": {
+      "label": "Fill & fill-rule",
+      "resolve": [
+        "components/layout/svg/style/fill.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/fill.rs"
+      ],
+      "hint": "fill, fill-opacity, fill-rule (winding) painting"
+    },
+    "stroke": {
+      "label": "Stroke",
+      "resolve": [
+        "components/layout/svg/style/stroke.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/stroke.rs"
+      ],
+      "hint": "stroke, stroke-width/opacity, dasharray/dashoffset, linecap/linejoin/miterlimit"
+    },
+    "geometry": {
+      "label": "Shape geometry & coordinates",
+      "resolve": [
+        "components/layout/svg/primitives/geometry.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/circle.rs",
+        "components/svg/render/renderer/ellipse.rs",
+        "components/svg/render/renderer/rect.rs",
+        "components/svg/render/renderer/line.rs",
+        "components/svg/render/renderer/polygon.rs",
+        "components/svg/render/renderer/polyline.rs",
+        "components/svg/render/renderer/path.rs"
+      ],
+      "hint": "cx/cy/r/rx/ry/x/y/width/height/x1..y2 and the defining shape data (d/points)"
+    },
+    "transform": {
+      "label": "Transforms",
+      "resolve": [
+        "components/layout/svg/primitives/transforms.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/transform.rs"
+      ],
+      "hint": "transform, translate, rotate, scale, transform-origin; root <svg> CSS transform is applied by the outer CSS box"
+    },
+    "paint": {
+      "label": "Paint: color & paint-order",
+      "resolve": [
+        "components/layout/svg/primitives/paint.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/fill.rs",
+        "components/svg/render/renderer/util.rs"
+      ],
+      "hint": "color / currentColor and paint-order"
+    },
+    "render_hints": {
+      "label": "Render hints",
+      "resolve": [
+        "components/layout/svg/style/mod.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/util.rs",
+        "components/svg/render/renderer/gradient.rs",
+        "components/svg/render/tessellator.rs"
+      ],
+      "hint": "color-interpolation, color-rendering, shape-rendering, vector-effect"
+    },
+    "presentation": {
+      "label": "Opacity / visibility / display",
+      "resolve": [
+        "components/layout/svg/style/mod.rs"
+      ],
+      "render": [
+        "components/svg/render/effects/group.rs",
+        "components/svg/render/traversal.rs"
+      ],
+      "hint": "group opacity, subtree skip for visibility/display (Stylo computed values)"
+    },
+    "text": {
+      "label": "Text",
+      "resolve": [
+        "components/layout/svg/primitives/text.rs",
+        "components/layout/svg/builder/text.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/text.rs"
+      ],
+      "hint": "text-anchor, dominant-baseline, fonts, dx/dy/rotate, direction/bidi"
+    },
+    "gradient": {
+      "label": "Gradients & stops",
+      "resolve": [
+        "components/layout/svg/defines/gradient.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/gradient.rs"
+      ],
+      "hint": "stop offset/color/opacity, gradientUnits, spreadMethod, gradientTransform, radial focus"
+    },
+    "pattern": {
+      "label": "Patterns",
+      "resolve": [
+        "components/layout/svg/defines/pattern.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/pattern.rs"
+      ],
+      "hint": "pattern tiling, units, patternTransform, geometry"
+    },
+    "marker": {
+      "label": "Markers",
+      "resolve": [
+        "components/layout/svg/defines/marker.rs"
+      ],
+      "render": [
+        "components/svg/render/traversal.rs"
+      ],
+      "hint": "marker geometry, refX/refY, orient, start/mid/end placement"
+    },
+    "clip": {
+      "label": "Clip paths & clip-rule",
+      "resolve": [
+        "components/layout/svg/defines/clip_path.rs",
+        "components/layout/svg/style/basic_shape.rs"
+      ],
+      "render": [
+        "components/svg/render/effects/clip.rs"
+      ],
+      "hint": "clip-path (basic-shape + url(#clipPath)) and clip-rule"
+    },
+    "mask": {
+      "label": "Masks",
+      "resolve": [
+        "components/layout/svg/defines/mask.rs"
+      ],
+      "render": [
+        "components/svg/render/effects/mask.rs"
+      ],
+      "hint": "mask region (maskUnits/maskContentUnits) and luminance/alpha"
+    },
+    "filter": {
+      "label": "Filters",
+      "resolve": [
+        "components/layout/svg/style/filter.rs",
+        "components/layout/svg/defines/filter.rs"
+      ],
+      "render": [
+        "components/svg/render/effects/filter.rs"
+      ],
+      "hint": "filter attribute and every filter primitive (blur, composite, morphology, lighting, ...)"
+    },
+    "use": {
+      "label": "<use> / href",
+      "resolve": [
+        "components/layout/svg/builder/mod.rs"
+      ],
+      "render": [
+        "components/svg/render/traversal.rs"
+      ],
+      "hint": "use href/xlink:href reference resolution and shadow instantiation"
+    },
+    "image": {
+      "label": "<image>",
+      "resolve": [
+        "components/layout/svg/builder/image.rs"
+      ],
+      "render": [
+        "components/svg/render/renderer/image.rs"
+      ],
+      "hint": "<image> auto sizing (build_image_tag / resolve_image_size) and raster key"
+    },
+    "svg": {
+      "label": "viewBox & preserveAspectRatio",
+      "resolve": [
+        "components/layout/svg/builder/resolve.rs"
+      ],
+      "render": [],
+      "hint": "viewBox and preserveAspectRatio resolution for svg/symbol"
+    },
+    "css": {
+      "label": "CSS style application & custom properties",
+      "resolve": [
+        "components/script/dom/svg/svgelement.rs",
+        "components/layout/svg/primitives/css.rs",
+        "components/layout/svg/style/mod.rs"
+      ],
+      "render": [],
+      "hint": "CSS custom properties (var/env/attr) in presentation attributes, inline style and class rules, CSS class rules, transitions/cascade"
+    },
+    "webapi": {
+      "label": "SVG Web APIs",
+      "resolve": [
+        "components/script/dom/svg/svgelement.rs"
+      ],
+      "render": [],
+      "hint": "dataset and ownerSVGElement (DOM surface, not paint)"
+    },
+    "cascade": {
+      "label": "CSS cascade / combined",
+      "resolve": [
+        "components/layout/svg/style/mod.rs",
+        "components/layout/svg/primitives/css.rs",
+        "components/script/dom/svg/svgelement.rs"
+      ],
+      "render": [],
+      "hint": "precedence of presentation attributes vs CSS rules vs inline style"
+    }
+  },
+  "defs_group_family": {
+    "lineargradient": "gradient",
+    "radialgradient": "gradient",
+    "stop": "gradient",
+    "pattern": "pattern",
+    "marker": "marker",
+    "clippath": "clip",
+    "mask": "mask",
+    "filter": "filter",
+    "use": "use",
+    "defs": "use",
+    "image": "image",
+    "svg": "svg",
+    "symbol": "svg",
+    "css": "css",
+    "webapi": "webapi",
+    "text": "text",
+    "tspan": "text",
+    "textpath": "text"
+  },
+  "prop_family": {
+    "fill": "fill",
+    "fill_opacity": "fill",
+    "fill_rule": "fill",
+    "stroke": "stroke",
+    "stroke_width": "stroke",
+    "stroke_opacity": "stroke",
+    "stroke_dasharray": "stroke",
+    "stroke_dashoffset": "stroke",
+    "stroke_linecap": "stroke",
+    "stroke_linejoin": "stroke",
+    "stroke_miterlimit": "stroke",
+    "stroke_style": "stroke",
+    "cx": "geometry",
+    "cy": "geometry",
+    "r": "geometry",
+    "rx": "geometry",
+    "ry": "geometry",
+    "x": "geometry",
+    "y": "geometry",
+    "width": "geometry",
+    "height": "geometry",
+    "x1": "geometry",
+    "y1": "geometry",
+    "x2": "geometry",
+    "y2": "geometry",
+    "geometry": "geometry",
+    "transform": "transform",
+    "rotate": "text",
+    "color": "paint",
+    "paint_order": "paint",
+    "color_interpolation": "render_hints",
+    "color_rendering": "render_hints",
+    "shape_rendering": "render_hints",
+    "vector_effect": "render_hints",
+    "opacity": "presentation",
+    "visibility": "presentation",
+    "display": "presentation",
+    "display_visibility": "presentation",
+    "text_anchor": "text",
+    "dominant_baseline": "text",
+    "direction": "text",
+    "dx": "text",
+    "dy": "text",
+    "font_family": "text",
+    "font_size": "text",
+    "font_stretch": "text",
+    "font_style": "text",
+    "font_weight": "text",
+    "letter_spacing": "text",
+    "word_spacing": "text",
+    "cascade": "cascade",
+    "combined_attr": "cascade",
+    "combined_inline": "cascade",
+    "combined_style": "cascade",
+    "marker_start": "marker",
+    "marker_mid": "marker",
+    "marker_end": "marker"
+  },
+  "schema": 2,
+  "docs": {
+    "index": "components/svg/docs/README.md",
+    "architecture": "components/svg/docs/architecture.md",
+    "data_model": "components/svg/docs/data-model.md",
+    "integration": "components/svg/docs/integration.md",
+    "incremental_updates": "components/svg/docs/incremental-updates.md",
+    "pipeline_map": "components/svg/docs/agents/pipeline-map.md",
+    "failure_signatures": "D:/Projects/svg-auto-test/context/failure_signatures.md",
+    "security": "components/svg/docs/security/security.md",
+    "security_limits": "components/svg/docs/security/security-limits.md",
+    "features": "components/svg/docs/features/"
+  },
+  "properties": {
+    "fill": "fill",
+    "fill-opacity": "fill",
+    "fill-rule": "fill",
+    "stroke": "stroke",
+    "stroke-width": "stroke",
+    "stroke-opacity": "stroke",
+    "stroke-dasharray": "stroke",
+    "stroke-dashoffset": "stroke",
+    "stroke-linecap": "stroke",
+    "stroke-linejoin": "stroke",
+    "stroke-miterlimit": "stroke",
+    "paint-order": "paint",
+    "color": "paint",
+    "currentColor": "paint",
+    "cx": "geometry",
+    "cy": "geometry",
+    "r": "geometry",
+    "rx": "geometry",
+    "ry": "geometry",
+    "x": "geometry",
+    "y": "geometry",
+    "width": "geometry",
+    "height": "geometry",
+    "x1": "geometry",
+    "y1": "geometry",
+    "x2": "geometry",
+    "y2": "geometry",
+    "d": "geometry",
+    "points": "geometry",
+    "pathLength": "geometry",
+    "transform": "transform",
+    "translate": "transform",
+    "rotate": "transform",
+    "scale": "transform",
+    "transform-origin": "transform",
+    "transform-box": "transform",
+    "var": "css",
+    "env": "css",
+    "attr": "css",
+    "transition": "css",
+    "animation": "css",
+    "@keyframes": "css",
+    "color-interpolation": "render_hints",
+    "color-rendering": "render_hints",
+    "shape-rendering": "render_hints",
+    "vector-effect": "render_hints",
+    "image-rendering": "render_hints",
+    "text-rendering": "render_hints",
+    "opacity": "presentation",
+    "visibility": "presentation",
+    "display": "presentation",
+    "pointer-events": "presentation",
+    "text-anchor": "text",
+    "dominant-baseline": "text",
+    "direction": "text",
+    "font-family": "text",
+    "font-size": "text",
+    "font-style": "text",
+    "font-weight": "text",
+    "dx": "text",
+    "dy": "text",
+    "letter-spacing": "text",
+    "word-spacing": "text",
+    "text-decoration": "text",
+    "gradientUnits": "gradient",
+    "gradientTransform": "gradient",
+    "spreadMethod": "gradient",
+    "stop-color": "gradient",
+    "stop-opacity": "gradient",
+    "offset": "gradient",
+    "fx": "gradient",
+    "fy": "gradient",
+    "fr": "gradient",
+    "patternUnits": "pattern",
+    "patternContentUnits": "pattern",
+    "patternTransform": "pattern",
+    "viewBox": "svg",
+    "preserveAspectRatio": "svg",
+    "overflow": "svg",
+    "clip-path": "clip",
+    "clip-rule": "clip",
+    "clipPathUnits": "clip",
+    "mask": "mask",
+    "maskUnits": "mask",
+    "maskContentUnits": "mask",
+    "mask-type": "mask",
+    "filter": "filter",
+    "filterUnits": "filter",
+    "primitiveUnits": "filter",
+    "stdDeviation": "filter",
+    "flood-color": "filter",
+    "flood-opacity": "filter",
+    "fe*": "filter",
+    "marker-start": "marker",
+    "marker-mid": "marker",
+    "marker-end": "marker",
+    "markerWidth": "marker",
+    "markerHeight": "marker",
+    "refX": "marker",
+    "refY": "marker",
+    "orient": "marker",
+    "href": "use",
+    "xlink:href": "use",
+    "class": "css",
+    "style": "cascade",
+    "cursor": "presentation",
+    "isolation": "presentation",
+    "mix-blend-mode": "presentation"
+  }
+}

@@ -225,10 +225,10 @@ flowchart TB
 
 | Module | Responsibility |
 |--------|----------------|
-| [`model`](model/) | Pure data model (no WebRender / `vello_cpu`): `document` (`SvgTree`, viewport, `defs`), `element` (`SvgNode`, `SvgTag`), `style` (computed paint), `geometry`, `transform`, `units`, `resource`, `error` |
-| [`render`](render/) | Rendering: `traversal` (`render_svg_tree` walk), `geometry`, `hit_test`, `tessellator` |
-| [`render/effects`](render/effects/) | Effect wrapping: `clip`, `filter`, `group`, `mask` |
-| [`render/renderer`](render/renderer/) | Per-shape drawing: `rect` / `circle` / `ellipse` / `line` / `path` / `polygon` / `polyline` / `image` / `text`, plus `gradient` / `pattern` / `fill` / `stroke` / `transform` / `util` / `render_trait` |
+| [`model`](../model/) | Pure data model (no WebRender / `vello_cpu`): `document` (`SvgTree`, viewport, `defs`), `element` (`SvgNode`, `SvgTag`), `style` (computed paint), `geometry`, `transform`, `units`, `resource`, `error` |
+| [`render`](../render/) | Rendering: `traversal` (`render_svg_tree` walk), `geometry`, `hit_test`, `tessellator` |
+| [`render/effects`](../render/effects/) | Effect wrapping: `clip`, `filter`, `group`, `mask` |
+| [`render/renderer`](../render/renderer/) | Per-shape drawing: `rect` / `circle` / `ellipse` / `line` / `path` / `polygon` / `polyline` / `image` / `text`, plus `gradient` / `pattern` / `fill` / `stroke` / `transform` / `util` / `render_trait` |
 
 ### 5.4 Data flow
 
@@ -341,7 +341,7 @@ flowchart TD
 
 A node whose computed style references a `<filter>` (`style.filter`) is wrapped
 in a WebRender **SVG filter context** during the walk. `resolve_node_effects`
-calls [`get_filter_ops`](src/render/effects/filter.rs), which resolves the
+calls [`get_filter_ops`](../render/effects/filter.rs), which resolves the
 `FilterDef` into a source-graphic-anchored DAG of `FilterOp::SVGFE*` nodes: node
 `0` is `SVGFESourceGraphic`, and each primitive (`feGaussianBlur`, `feDropShadow`,
 `feColorMatrix`, `feOffset`, `feFlood`, `feComposite`, `feTile`, `feImage`) adds
@@ -361,7 +361,7 @@ flowchart LR
 
 ## 6. Dependencies and build impact
 
-Dependencies declared in [Cargo.toml](Cargo.toml):
+Dependencies declared in [Cargo.toml](../../../Cargo.toml):
 
 | Library | Usage |
 |---------|-------|
@@ -464,7 +464,7 @@ Pixel count is `bbox width × bbox height × device_pixel_ratio²`.
 no `<use>` primitive in the display list.
 
 **Build time (in `layout`).** When `build_render_node` reaches a `<use>`
-container, [`resolve_use_children`](../layout/svg/builder.rs) reads `href` /
+container, [`resolve_use_children`](../../layout/svg/builder/mod.rs) reads `href` /
 `xlink:href`, strips the `#`, checks the reference against a `resolving`
 path-set to break cycles, then resolves the target via `find_element_by_id`
 and calls `build_render_node(target)` to **build a full fresh copy** of the

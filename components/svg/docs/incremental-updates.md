@@ -37,7 +37,7 @@ The engine is split in two:
 
 1. **Build** — `build_svg_tree` walks the DOM and produces an immutable
    `Arc<SvgTree>` (a tree of `SvgNode`s plus typed definition maps). This lives
-   in [`components/layout/svg/`](.) and runs during layout.
+   in [`components/layout/svg/`](../../layout/svg/) and runs during layout.
 2. **Render** — the `servo-svg` model is drawn to pixels by vello.
 
 Incremental work targets the **build** stage: make it cheap to re-produce the
@@ -77,7 +77,7 @@ when `build_svg_tree` re-runs, it reuses the subtrees that haven't changed.
 
 ### The cache
 
-A persistent [`SvgSubtreeCache`](mod.rs) lives on the layout thread (surfaced
+A persistent [`SvgSubtreeCache`](../../layout/svg/mod.rs) lives on the layout thread (surfaced
 per reflow through `LayoutContext::svg_subtree_cache`). It is keyed by
 `OpaqueNode` — the DOM node that produced each subtree — and each entry stores:
 
@@ -128,11 +128,11 @@ Some subtrees are unsafe to cache and are always rebuilt:
 
 - **Cross-references** (`<use>`, `<textPath>`). The referenced target can change
   without bumping the referencing node's version, so a cached copy could go
-  stale. A tri-state [`CrossRef`](builder/mod.rs) is threaded through the build
-  ([`build_render_node`](builder/mod.rs) → `resolve_children` /
+  stale. A tri-state [`CrossRef`](../../layout/svg/builder/mod.rs) is threaded through the build
+  ([`build_render_node`](../../layout/svg/builder/mod.rs) → `resolve_children` /
   `build_text_node`): `None` (no cross-reference — cache normally), `Simple`
   (a single `<use>` whose target is itself cross-reference-free — cache keyed on
-  the target's [`CrossRefFingerprint`](mod.rs)), and `Complex` (a `<textPath>`,
+  the target's [`CrossRefFingerprint`](../../layout/svg/mod.rs)), and `Complex` (a `<textPath>`,
   or a `<use>` whose target contains a cross-reference, or any ancestor of one —
   never cached).
 - **The root `<svg>`** — returned by value as `SvgTree::root`.
@@ -176,7 +176,7 @@ svg: build <g#legend> [SubtreeDirty]
 svg: build <path> [ComputedStyle]
 ```
 
-`reuse` means the subtree was served from [`SvgSubtreeCache`](mod.rs) unchanged.
+`reuse` means the subtree was served from [`SvgSubtreeCache`](../../layout/svg/mod.rs) unchanged.
 `build` means it was rebuilt, with the `CacheMiss` reason in brackets:
 
 | Reason | What changed |
@@ -194,7 +194,7 @@ never looked up, so they emit no line. A `Complex` cross-reference — a
 ancestor of one — is looked up but never stored, so it emits
 `build <tag> [NoEntry]` on every rebuild and never `reuse`. A *simple* `<use>`
 (whose target is cross-reference-free) is cached keyed on its target's
-[`CrossRefFingerprint`](mod.rs): it reuses while its target is unchanged and logs
+[`CrossRefFingerprint`](../../layout/svg/mod.rs): it reuses while its target is unchanged and logs
 `build [ReferencedTarget]` when its target's version or style changes.
 
 ### Manual test cases

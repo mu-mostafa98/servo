@@ -469,7 +469,7 @@ is itself a container, and its presentation attributes + CSS are **inherited by
 the cloned content** (where the clone doesn't set its own) — so `fill="red"` on
 `<use>` recolors the shapes it references. The engine passes the `<use>` node's
 computed style down as the inherited style when building the target
-([builder.rs:504-505](components/layout/svg/builder.rs#L504-L505)).
+([builder.rs:504-505](../../../layout/svg/builder/mod.rs#L504-L505)).
 
 Two viewport facts to keep in mind:
 
@@ -596,7 +596,7 @@ Each shape then gets a single table for the geometry attributes that are
 
 ### How geometry is read
 
-Servo reads shape geometry in two ways ([geometry.rs](components/layout/svg/geometry.rs#L36-L53)):
+Servo reads shape geometry in two ways ([geometry.rs](../../../layout/svg/primitives/geometry.rs#L36-L53)):
 
 - **From the CSS cascade** — `x`, `y`, `cx`, `cy`, `r`, `rx`, `ry`. These are
   SVG geometry *CSS properties*: the presentation attribute is synthesized into
@@ -759,7 +759,7 @@ attribute-only rows (✅ in the attribute column only).
 Paint servers defined in `<defs>` and referenced from `fill`/`stroke` via
 `fill="url(#id)"`. They are **never rendered directly** — they exist only as
 definitions. Both are parsed by `parse_gradient_element`
-([gradient.rs](components/svg/src/style/gradient.rs#L148-L258)), which
+([gradient.rs](../../render/renderer/gradient.rs#L148-L258)), which
 reads **raw DOM attributes only**: none of the geometry/units/spread attributes
 below are CSS properties, and Servo does not run the gradient element through
 `build_style` / `synthesize_presentational_hints`. So `style="…"` and stylesheet
@@ -829,7 +829,7 @@ spine.
 
 One color stop inside a `<linearGradient>` or `<radialGradient>`. It is **never
 rendered directly** — it exists only to be read by the gradient collector
-(`GradientParser` in [defines.rs](components/layout/svg/defines.rs#L91-L147)),
+(`GradientParser` in [defines.rs](../../../layout/svg/defines/mod.rs#L91-L147)),
 which pulls **raw DOM attributes only**. `<stop>` is not styled via CSS and does
 not run through `synthesize_presentational_hints`, so `style="…"` and stylesheet
 rules have no effect on it.
@@ -855,7 +855,7 @@ rules have no effect on it.
 ### Behavior notes
 
 - Stops are **sorted by `offset`** after parsing
-  ([gradient.rs:194-198](components/svg/src/style/gradient.rs#L194-L198)).
+  ([gradient.rs:194-198](../../render/renderer/gradient.rs#L194-L198)).
 - A `<stop>` with no usable `offset` is **dropped**; if a gradient ends up with
   no stops, Servo synthesizes two black stops at `0.0` and `1.0`.
 - Everything else is **not applicable to `<stop>`** — `fill`, `stroke`,
@@ -867,7 +867,7 @@ rules have no effect on it.
 A tiling paint server defined in `<defs>` and referenced from `fill` via
 `fill="url(#id)"`. It repeats its child shapes across a region. **Never rendered
 directly** — parsed by `PatternParser`
-([defines.rs](components/layout/svg/defines.rs#L201-L289)), which reads **raw DOM
+([defines.rs](../../../layout/svg/defines/mod.rs#L201-L289)), which reads **raw DOM
 attributes only**: the pattern's own geometry/units are not read from the CSS
 cascade (unlike a shape's `x`/`y`/`cx`/…), so `style="…"` and stylesheet rules
 have no effect on the pattern itself.
@@ -900,7 +900,7 @@ have no effect on the pattern itself.
 
 - **Children:** only shapes are collected into the tile (`build_shape`); non-shape
   children are ignored. If the pattern ends up with no shapes, it is discarded
-  ([defines.rs:253-287](components/layout/svg/defines.rs#L253-L287)).
+  ([defines.rs:253-287](../../../layout/svg/defines/mod.rs#L253-L287)).
 - **Pattern inheritance not supported:** per spec a pattern can chain to another
   via `href`/`xlink:href`; Servo's `PatternParser` does not read `href`, so each
   pattern must declare everything directly.
@@ -912,7 +912,7 @@ have no effect on the pattern itself.
 A paint server placed at line vertices — referenced from a shape's
 `marker-start`/`marker-mid`/`marker-end` attributes (each `url(#id)`). **Never
 rendered directly** — parsed by `MarkerParser`
-([defines.rs](components/layout/svg/defines.rs#L659-L729)), which reads **raw DOM
+([defines.rs](../../../layout/svg/defines/mod.rs#L659-L729)), which reads **raw DOM
 attributes only**. `style="…"` and stylesheet rules have no effect on the marker
 itself.
 
@@ -956,7 +956,7 @@ itself.
 
 A raster image drawn into the SVG. `<image>` is a rendered leaf (not a shape,
 not a container): it builds an `SvgImage` from its attributes
-([builder.rs:699-768](components/layout/svg/builder.rs#L699-L768)) and draws the
+([builder.rs:699-768](../../../layout/svg/builder/mod.rs#L699-L768)) and draws the
 decoded bitmap. Its geometry and source are read from **raw DOM attributes only**
 — unlike the shapes, `x`/`y` are *not* read from the CSS cascade here.
 
@@ -1014,7 +1014,7 @@ can override its own style, font, and position. Both go through `build_style` /
 `font-*` properties are read from the CSS cascade — but the *positioning*
 attributes below are read from **raw DOM attributes only** (via
 `build_text`/`build_text_run` in
-[geometry.rs](components/layout/svg/geometry.rs#L62-L127)).
+[geometry.rs](../../../layout/svg/primitives/geometry.rs#L62-L127)).
 
 ### Text positioning (shared)
 
@@ -1048,7 +1048,7 @@ as the shapes, so the shared shape tables apply — with these differences:
   `fill-rule`, and all `stroke-*` sub-properties are parsed into the style but
   ignored for text (they only affect shapes). Stroke on text is a filled-glyph
   recolor, not a true outline
-  ([text.rs](components/svg/src/renderer/text.rs#L49-L68)).
+  ([text.rs](../../render/renderer/text.rs#L49-L68)).
 - **`text-anchor`/`dominant-baseline` are attribute-only** (see above) — their
   CSS form is not applied.
 
@@ -1080,7 +1080,7 @@ shape tables.
 - Each `<tspan>` becomes its **own run** with its own style and font; a `<text>`
   with mixed bare-text + `<tspan>` children is assembled as a `Container::Text`
   of runs flowing left-to-right on one line
-  ([builder.rs:146-252](components/layout/svg/builder.rs#L146-L252)).
+  ([builder.rs:146-252](../../../layout/svg/builder/mod.rs#L146-L252)).
 - Bare text nodes inherit the parent `<text>`'s `x`/`y`; a `<tspan>` overrides
   them only if it sets `x`/`y` explicitly.
 - **Whitespace is trimmed unconditionally** — `xml:space="preserve"` is not

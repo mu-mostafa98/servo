@@ -1,3 +1,5 @@
+> **Historical handoff document.** Branch names and file paths in this file may be out of date; use the current code, `components/svg/docs/README.md`, and the property/element maps as the source of truth.
+
 # SVG Filter Gaps — Remaining Work (handoff spec)
 
 This document is a **self-contained handoff** for finishing the SVG `<filter>`
