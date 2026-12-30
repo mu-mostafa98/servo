@@ -69,8 +69,8 @@ use crate::fragment_tree::{
 use crate::geom::{
     LengthPercentageOrAuto, PhysicalPoint, PhysicalRect, PhysicalSides, PhysicalSize,
 };
-use crate::replaced::NaturalSizes;
 use crate::raster_cache::RasterCacheImpl;
+use crate::replaced::NaturalSizes;
 use crate::style_ext::{BorderStyleColor, ComputedValuesExt};
 
 /// Adapts the layout image cache to [`servo_svg::RasterImageUploader`] so the SVG engine can upload CPU-rasterized pixels inline, in document order.

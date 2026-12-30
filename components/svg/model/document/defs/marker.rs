@@ -4,9 +4,10 @@
 
 //! `<marker>` definitions — sizing units, orientation, and geometry.
 
+use malloc_size_of_derive::MallocSizeOf;
+
 use crate::model::document::ViewBox;
 use crate::model::element::SvgNode;
-use malloc_size_of_derive::MallocSizeOf;
 
 /// Coordinate system for marker sizing.
 #[derive(Debug, Clone, Copy, PartialEq, MallocSizeOf)]

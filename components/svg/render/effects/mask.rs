@@ -12,17 +12,17 @@ use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSize};
 
 use crate::model::document::{Defs, MaskContentUnits, MaskDef, MaskType, MaskUnits, RegionValue};
 use crate::model::element::shape::Shape;
-use crate::model::style::{ColorInterpolation, FillRule};
 use crate::model::style::paint::{FillParams, LineCap, LineJoin, StrokeParams};
 use crate::model::style::paint_servers::PaintServer;
+use crate::model::style::{ColorInterpolation, FillRule};
 use crate::model::units::Opacity;
 use crate::render::EffectLeaf;
+use crate::render::geometry::text_to_bez_path;
 use crate::render::renderer::color_interpolation_of_style;
 use crate::render::renderer::path::{
     apply_paint, line_cap_to_kurbo, line_join_to_kurbo, resolve_fill_paint, resolve_stroke_paint,
     scale_paint, transform_to_affine,
 };
-use crate::render::geometry::text_to_bez_path;
 
 /// A CPU-rasterized mask: grayscale pixels whose alpha channel holds the mask value (luminance or alpha of the mask content).
 pub(crate) struct MaskRaster {
@@ -160,9 +160,7 @@ fn rasterize_mask_inner(
                 bez.line_to((img.x as f64, (img.y + img.height) as f64));
                 bez.close_path();
                 let fill = Some(FillParams {
-                    paint_server: Some(PaintServer::Solid(svgtypes::Color::new_rgb(
-                        255, 255, 255,
-                    ))),
+                    paint_server: Some(PaintServer::Solid(svgtypes::Color::new_rgb(255, 255, 255))),
                     opacity: Opacity::new(1.0),
                     fill_rule: FillRule::NonZero,
                 });
@@ -307,7 +305,8 @@ fn rasterize_mask_inner(
 
             // Shift a resolved gradient from the shape's own bbox-local space into union-local space before scaling to device resolution.
             let shift_gradient = |paint: &mut crate::render::renderer::path::ResolvedPaint| {
-                if let crate::render::renderer::path::ResolvedPaint::Gradient(g, transform) = paint {
+                if let crate::render::renderer::path::ResolvedPaint::Gradient(g, transform) = paint
+                {
                     let dx = (s.bbox.x0 - union.x0) as f64;
                     let dy = (s.bbox.y0 - union.y0) as f64;
                     translate_gradient(g, dx, dy);
@@ -352,19 +351,22 @@ fn rasterize_mask_inner(
                     s.color_interpolation,
                 ) {
                     apply_paint(&mut context, scale_paint(paint, device_scale as f64));
-                    let mut vello_stroke =
-                        vello_cpu::kurbo::Stroke::new(st.width.get() as f64 * stroke_total_scale as f64)
-                            .with_caps(line_cap_to_kurbo(st.line_cap))
-                            .with_join(line_join_to_kurbo(st.line_join))
-                            .with_miter_limit(st.miter_limit.max(1.0) as f64);
+                    let mut vello_stroke = vello_cpu::kurbo::Stroke::new(
+                        st.width.get() as f64 * stroke_total_scale as f64,
+                    )
+                    .with_caps(line_cap_to_kurbo(st.line_cap))
+                    .with_join(line_join_to_kurbo(st.line_join))
+                    .with_miter_limit(st.miter_limit.max(1.0) as f64);
                     // Dash lengths/offset are in mask-content units, scaled by the same factor as the stroke width.
                     if let Some(dashes) = &st.dash_array {
                         let pattern: Vec<f64> = dashes
                             .iter()
                             .map(|d| *d as f64 * stroke_total_scale as f64)
                             .collect();
-                        vello_stroke =
-                            vello_stroke.with_dashes(st.dash_offset as f64 * stroke_total_scale as f64, &pattern);
+                        vello_stroke = vello_stroke.with_dashes(
+                            st.dash_offset as f64 * stroke_total_scale as f64,
+                            &pattern,
+                        );
                     }
                     context.set_stroke(vello_stroke);
                     context.stroke_path(&bez_local);
@@ -382,13 +384,8 @@ fn rasterize_mask_inner(
     } else {
         let mut union_data = vec![0u8; (w as usize) * (h as usize) * 4];
         for s in &shapes {
-            let (leaf_data, lw, lh) = rasterize_mask_shape(
-                s,
-                stroke_total_scale,
-                viewbox_scale,
-                device_scale,
-                defs,
-            );
+            let (leaf_data, lw, lh) =
+                rasterize_mask_shape(s, stroke_total_scale, viewbox_scale, device_scale, defs);
 
             let leaf_data = if let Some(nested) = &s.nested_mask {
                 apply_nested_mask(&leaf_data, lw, lh, s, nested, svg_origin, device_scale)
@@ -523,8 +520,8 @@ fn rasterize_mask_shape(
                     .iter()
                     .map(|d| *d as f64 * stroke_total_scale as f64)
                     .collect();
-                vello_stroke =
-                    vello_stroke.with_dashes(st.dash_offset as f64 * stroke_total_scale as f64, &pattern);
+                vello_stroke = vello_stroke
+                    .with_dashes(st.dash_offset as f64 * stroke_total_scale as f64, &pattern);
             }
             context.set_stroke(vello_stroke);
             context.stroke_path(&bez_local);
@@ -561,21 +558,23 @@ fn apply_nested_mask(
             let ly = svg_origin.y + s.bbox.y0 as f32 + (row as f32 + 0.5) / device_scale;
             let mx = (lx - nested.x) * nested.scale;
             let my = (ly - nested.y) * nested.scale;
-            let alpha: f32 = if !mx.is_finite()
-                || !my.is_finite()
-                || mx < 0.0
-                || my < 0.0
-                || mx >= nested.width as f32
-                || my >= nested.height as f32
+            let alpha: f32 = if !mx.is_finite() ||
+                !my.is_finite() ||
+                mx < 0.0 ||
+                my < 0.0 ||
+                mx >= nested.width as f32 ||
+                my >= nested.height as f32
             {
                 0.0
             } else {
                 let mxi = mx as usize;
                 let myi = my as usize;
-                nested.data
+                nested
+                    .data
                     .get(((myi * nested_w + mxi) * 4) + 3)
                     .copied()
-                    .unwrap_or(0) as f32 / 255.0
+                    .unwrap_or(0) as f32 /
+                    255.0
             };
             // Premultiplied RGBA: scale RGB by the same factor as alpha so the unpremultiplied color stays unchanged.
             out[idx + 0] = (out[idx + 0] as f32 * alpha).round() as u8;
@@ -708,7 +707,6 @@ pub(crate) fn translate_gradient(g: &mut Gradient, dx: f64, dy: f64) {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -745,10 +743,10 @@ mod tests {
 
     fn assert_rect_approx(got: Rect, want: (f64, f64, f64, f64)) {
         assert!(
-            (got.x0 - want.0).abs() < 1e-3
-                && (got.y0 - want.1).abs() < 1e-3
-                && (got.x1 - want.2).abs() < 1e-3
-                && (got.y1 - want.3).abs() < 1e-3,
+            (got.x0 - want.0).abs() < 1e-3 &&
+                (got.y0 - want.1).abs() < 1e-3 &&
+                (got.x1 - want.2).abs() < 1e-3 &&
+                (got.y1 - want.3).abs() < 1e-3,
             "rect {:?} != ({}, {}, {}, {})",
             got,
             want.0,

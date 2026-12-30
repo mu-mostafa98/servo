@@ -21,8 +21,6 @@ use svgtypes::Color as SvgColor;
 use web_atoms::ns;
 
 use crate::context::LayoutContext;
-use crate::svg::CacheMiss;
-use crate::svg::CrossRefFingerprint;
 use crate::svg::defines::{
     ClipPathParser, DefinitionCollector, FilterParser, GradientParser, MarkerParser, MaskParser,
     PatternParser, resolve_gradient_hrefs,
@@ -34,11 +32,11 @@ use crate::svg::primitives::viewport::{
     extract_nested_viewport, extract_viewport_info, viewport_reference,
 };
 use crate::svg::style::build_style;
+use crate::svg::{CacheMiss, CrossRefFingerprint};
 
 mod image;
 mod resolve;
 mod text;
-
 
 /// A built subtree's cross-reference state, threaded up from the leaves so the cache can decide whether (and how) a subtree is reusable.
 pub(crate) enum CrossRef {
@@ -46,7 +44,6 @@ pub(crate) enum CrossRef {
     Simple(CrossRefFingerprint),
     Complex,
 }
-
 
 /// Builds an [`SvgTree`] from a DOM SVG element.
 pub(crate) struct SvgTreeBuilder<'dom, 'a> {
@@ -363,19 +360,16 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         computed_style: Option<&ServoArc<style::properties::ComputedValues>>,
         cross_ref: Option<&CrossRefFingerprint>,
     ) -> Result<Arc<SvgNode>, CacheMiss> {
-        self.context
-            .svg_subtree_cache
-            .read()
-            .lookup(
-                self.root_node.opaque(),
-                node.opaque(),
-                node.inclusive_descendants_version(),
-                vw,
-                vh,
-                inherited_color,
-                computed_style,
-                cross_ref,
-            )
+        self.context.svg_subtree_cache.read().lookup(
+            self.root_node.opaque(),
+            node.opaque(),
+            node.inclusive_descendants_version(),
+            vw,
+            vh,
+            inherited_color,
+            computed_style,
+            cross_ref,
+        )
     }
 
     /// Store a freshly built subtree for `node`.
@@ -389,20 +383,17 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
         cross_ref: Option<CrossRefFingerprint>,
         subtree: Arc<SvgNode>,
     ) {
-        self.context
-            .svg_subtree_cache
-            .write()
-            .store(
-                self.root_node.opaque(),
-                node.opaque(),
-                node.inclusive_descendants_version(),
-                vw,
-                vh,
-                inherited_color,
-                computed_style,
-                cross_ref,
-                subtree,
-            );
+        self.context.svg_subtree_cache.write().store(
+            self.root_node.opaque(),
+            node.opaque(),
+            node.inclusive_descendants_version(),
+            vw,
+            vh,
+            inherited_color,
+            computed_style,
+            cross_ref,
+            subtree,
+        );
     }
 
     /// Resolve a `<use>` element's `href`/`xlink:href` reference to the referenced DOM node.
@@ -471,7 +462,6 @@ impl<'dom, 'a> SvgTreeBuilder<'dom, 'a> {
     }
 }
 
-
 /// Collected definition maps from `<defs>`.
 struct DefinitionMaps {
     gradients: HashMap<String, Arc<GradientDef>>,
@@ -499,7 +489,6 @@ fn collect_definitions<'dom, 'a>(
     }
 }
 
-
 /// Map a DOM element's tag name to an [`SvgTag`].
 fn build_tag<'dom>(
     element: &ServoLayoutElement<'dom>,
@@ -517,7 +506,9 @@ fn build_tag<'dom>(
         "use" => Some(SvgTag::Container(Container::Use)),
         "symbol" => Some(SvgTag::Container(Container::Symbol)),
         "switch" => Some(SvgTag::Container(Container::Switch)),
-        "image" => image::build_image_tag(element, node, context, computed, vw, vh).map(SvgTag::Image),
+        "image" => {
+            image::build_image_tag(element, node, context, computed, vw, vh).map(SvgTag::Image)
+        },
         _ => match build_shape(element, tag, computed, vw, vh) {
             Some(shape) => Some(SvgTag::Shape(shape)),
             // §5.3 unknown elements: an SVG-namespace element that is not a known renderable element is treated as a `<g>` (children render, styles inherit).
@@ -528,7 +519,6 @@ fn build_tag<'dom>(
         },
     }
 }
-
 
 /// A short human-readable label for a DOM node — `<tag>` or `<tag#id>` — used in cache hit/miss log lines so a rebuild's cause is attributable to a ...
 fn describe<'dom>(node: ServoLayoutNode<'dom>) -> String {

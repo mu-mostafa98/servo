@@ -4,11 +4,11 @@
 
 //! `<clipPath>` definitions and their coordinate-system units.
 
-use crate::model::element::SvgNode;
-use crate::model::style::FillRule;
 use malloc_size_of_derive::MallocSizeOf;
 
 use super::DefRef;
+use crate::model::element::SvgNode;
+use crate::model::style::FillRule;
 
 /// A clip path definition collected from `<clipPath>`.
 #[derive(Debug, MallocSizeOf)]

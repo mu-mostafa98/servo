@@ -4,10 +4,11 @@
 
 //! SVG fill and stroke properties — pure data types, no WebRender dependency.
 
+use malloc_size_of_derive::MallocSizeOf;
+
 use super::paint_servers::PaintServer;
 use crate::model::document::{DefRef, MarkerDef};
 use crate::model::units::{Length, Opacity};
-use malloc_size_of_derive::MallocSizeOf;
 
 /// SVG fill properties.
 #[derive(Debug, Clone, MallocSizeOf)]

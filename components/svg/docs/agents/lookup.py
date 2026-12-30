@@ -11,6 +11,7 @@ Examples (run from the Servo repo root):
 Only the relevant entry is printed, so an agent does not need to load the whole
 JSON map for a single property or element. Use --validate after editing maps.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -139,11 +140,16 @@ def main() -> int:
     elif args.cmd == "list":
         pm = load(PROPERTY_MAP)
         em = load(ELEMENT_MAP)
-        print(json.dumps({
-            "families": list(pm.get("families", {}).keys()),
-            "elements": list(em.get("elements", {}).keys()),
-            "properties": sorted(pm.get("properties", {}).keys()),
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "families": list(pm.get("families", {}).keys()),
+                    "elements": list(em.get("elements", {}).keys()),
+                    "properties": sorted(pm.get("properties", {}).keys()),
+                },
+                indent=2,
+            )
+        )
     else:
         ap.print_help()
         return 2

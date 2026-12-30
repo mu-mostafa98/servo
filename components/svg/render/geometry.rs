@@ -135,7 +135,9 @@ pub(crate) fn clip_geometry_to_complex_clip(geometry: &ClipGeometry) -> Option<C
             .to_path(0.1),
             true,
         ),
-        ClipGeometry::Path { path, fill_rule, .. } => {
+        ClipGeometry::Path {
+            path, fill_rule, ..
+        } => {
             return Some(ComplexClip {
                 path: path.clone(),
                 fill_rule: *fill_rule,
@@ -150,7 +152,6 @@ pub(crate) fn clip_geometry_to_complex_clip(geometry: &ClipGeometry) -> Option<C
         native,
     })
 }
-
 
 impl Shape {
     /// Return clip geometry for this shape, if supported.
@@ -225,8 +226,9 @@ impl Shape {
                 Some(bez)
             },
             Shape::Polyline(p) => (p.points.len() >= 2).then(|| points_to_bez(&p.points, false)),
-            Shape::Polygon(p) => (p.points.len() >= 2)
-                .then(|| points_to_bez(&p.points, p.points.len() > 2)),
+            Shape::Polygon(p) => {
+                (p.points.len() >= 2).then(|| points_to_bez(&p.points, p.points.len() > 2))
+            },
             Shape::Path(p) => Some(path_data_to_bez(&p.path)),
         }
     }
@@ -258,10 +260,8 @@ impl Rectangle {
         let y = self.y.get() * space.sy + space.oy;
         let w = self.width.get() * space.sx;
         let h = self.height.get() * space.sy;
-        let bounds = LayoutRect::from_origin_and_size(
-            LayoutPoint::new(x, y),
-            LayoutSize::new(w, h),
-        );
+        let bounds =
+            LayoutRect::from_origin_and_size(LayoutPoint::new(x, y), LayoutSize::new(w, h));
         let radii = match (self.rx, self.ry) {
             (Some(rx), _) if rx.get() > 0.0 => {
                 let ry = self.ry.unwrap_or(rx);
@@ -344,7 +344,6 @@ impl Path {
     }
 }
 
-
 /// Build an open or closed [`kurbo::BezPath`] from a list of model [`Point`]s.
 pub(crate) fn points_to_bez(points: &[Point], close: bool) -> kurbo::BezPath {
     let mut bez = kurbo::BezPath::new();
@@ -423,10 +422,7 @@ pub(crate) fn transform_clip_path(path: &kurbo::BezPath, space: ClipSpace) -> ku
         space.sx as f64,
         space.sy as f64,
     ));
-    transformed.apply_affine(kurbo::Affine::translate((
-        space.ox as f64,
-        space.oy as f64,
-    )));
+    transformed.apply_affine(kurbo::Affine::translate((space.ox as f64, space.oy as f64)));
     transformed
 }
 
@@ -487,7 +483,11 @@ pub(crate) fn basic_shape_clip_geometry(
     };
 
     match shape {
-        BasicShapeClip::Circle { cx: ccx, cy: ccy, r } => {
+        BasicShapeClip::Circle {
+            cx: ccx,
+            cy: ccy,
+            r,
+        } => {
             let radius = resolve_shape_radius(r, w, h, space);
             if radius <= 0.0 {
                 return None;
@@ -502,7 +502,12 @@ pub(crate) fn basic_shape_clip_geometry(
                 radii: all_equal_radius(radius, radius),
             })
         },
-        BasicShapeClip::Ellipse { cx: ccx, cy: ccy, rx, ry } => {
+        BasicShapeClip::Ellipse {
+            cx: ccx,
+            cy: ccy,
+            rx,
+            ry,
+        } => {
             let rx_len = resolve_shape_radius(rx, w, h, space);
             let ry_len = resolve_shape_radius(ry, w, h, space);
             if rx_len <= 0.0 || ry_len <= 0.0 {
@@ -564,7 +569,16 @@ pub(crate) fn basic_shape_clip_geometry(
                 }
             }
             bez.close_path();
-            Some(clip_path_geometry(&bez, ClipSpace { sx: 1.0, sy: 1.0, ox: 0.0, oy: 0.0 }, *fill_rule))
+            Some(clip_path_geometry(
+                &bez,
+                ClipSpace {
+                    sx: 1.0,
+                    sy: 1.0,
+                    ox: 0.0,
+                    oy: 0.0,
+                },
+                *fill_rule,
+            ))
         },
         BasicShapeClip::Path { path, fill_rule } => {
             let bez = path_data_to_bez(path);

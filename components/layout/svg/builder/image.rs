@@ -200,9 +200,7 @@ pub(super) fn resolve_raster_image_key(
         )),
         Image::Vector(vector_image) => {
             // feImage has no laid-out size at parse time, so rasterize the SVG at its intrinsic dimensions (the SVG 300×150 default when it has none), like a ...
-            let natural = if vector_image.metadata.width > 0 &&
-                vector_image.metadata.height > 0
-            {
+            let natural = if vector_image.metadata.width > 0 && vector_image.metadata.height > 0 {
                 (
                     vector_image.metadata.width as f32,
                     vector_image.metadata.height as f32,

@@ -4,10 +4,11 @@
 
 //! `<pattern>` definitions — tile geometry, units, and transform.
 
+use malloc_size_of_derive::MallocSizeOf;
+
 use crate::model::document::{AspectRatio, ViewBox};
 use crate::model::element::SvgNode;
 use crate::model::transform::TransformOp;
-use malloc_size_of_derive::MallocSizeOf;
 
 /// Coordinate system for pattern tile sizing.
 #[derive(Debug, Clone, Copy, PartialEq, MallocSizeOf)]

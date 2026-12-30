@@ -42,7 +42,6 @@ pub(crate) const MAX_USE_DEPTH: usize = 64;
 /// Maximum total render nodes materialized per build.
 pub(crate) const MAX_TOTAL_NODES: usize = 1_000_000;
 
-
 /// Resolve children for a render node.
 pub(crate) fn resolve_children<'dom>(
     node: ServoLayoutNode<'dom>,
@@ -57,7 +56,9 @@ pub(crate) fn resolve_children<'dom>(
     vh: f32,
 ) -> (Vec<Arc<SvgNode>>, CrossRef) {
     if let SvgTag::Container(Container::Use) = tag {
-        resolve_use_children(node, root_node, builder, state, node_style, node_color, vw, vh)
+        resolve_use_children(
+            node, root_node, builder, state, node_style, node_color, vw, vh,
+        )
     } else if let SvgTag::Container(Container::Switch) = tag {
         resolve_switch_children(
             node, root_node, builder, state, node_style, node_color, in_shadow, vw, vh,
@@ -153,7 +154,9 @@ fn resolve_use_children<'dom>(
             }
         });
 
-    let Some(ref_id) = ref_id else { return (vec![], CrossRef::None) };
+    let Some(ref_id) = ref_id else {
+        return (vec![], CrossRef::None);
+    };
     if state.resolving.contains(&ref_id) {
         return (vec![], CrossRef::Complex);
     }
@@ -222,12 +225,10 @@ fn resolve_use_children<'dom>(
     // A `<use>` whose target is itself cross-reference-free can be cached: the target's version + style fingerprint when the `<use>` needs rebuilding.
     let cross_ref = match (&target, &target_build) {
         (None, _) => CrossRef::None,
-        (Some(target_node), Some((_, CrossRef::None))) => {
-            CrossRef::Simple(CrossRefFingerprint {
-                version: target_node.inclusive_descendants_version(),
-                style: builder.computed_style(*target_node),
-            })
-        },
+        (Some(target_node), Some((_, CrossRef::None))) => CrossRef::Simple(CrossRefFingerprint {
+            version: target_node.inclusive_descendants_version(),
+            style: builder.computed_style(*target_node),
+        }),
         _ => CrossRef::Complex,
     };
 
@@ -302,7 +303,8 @@ fn resolve_use_children<'dom>(
                 let mut index = 0;
                 while index < children.len() {
                     if Arc::get_mut(&mut children[index]).is_none() {
-                        let Some(mut cloned) = clone_node_budgeted(&children[index], 1, state) else {
+                        let Some(mut cloned) = clone_node_budgeted(&children[index], 1, state)
+                        else {
                             children.remove(index);
                             continue;
                         };

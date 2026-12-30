@@ -27,8 +27,9 @@ use webrender_api::units::{LayoutPoint, LayoutRect, LayoutSize, RectExt};
 use crate::display_list::clip::{Clip, ClipId};
 use crate::display_list::paint_traversal::{PaintTraversal, PaintTraversalHandler};
 use crate::display_list::{StackingContext, StackingContextTree, ToWebRender, TraversalState};
-use crate::fragment_tree::{BoxFragmentWithStyle, Fragment, FragmentFlags, TextFragment};
-use crate::fragment_tree::SvgFragment;
+use crate::fragment_tree::{
+    BoxFragmentWithStyle, Fragment, FragmentFlags, SvgFragment, TextFragment,
+};
 use crate::geom::PhysicalRect;
 
 struct DomPositionCandidate {

@@ -4,9 +4,10 @@
 
 //! `<mask>` definitions, their `mask-type`, and their unit systems.
 
-use crate::model::element::SvgNode;
-use crate::model::document::RegionValue;
 use malloc_size_of_derive::MallocSizeOf;
+
+use crate::model::document::RegionValue;
+use crate::model::element::SvgNode;
 
 /// The `mask-type` of a `<mask>`: whether the mask value is derived from the mask content's luminance or its alpha channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, MallocSizeOf)]

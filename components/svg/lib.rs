@@ -11,8 +11,8 @@ pub use model::element::SvgTag;
 pub use model::element::image::SvgImage;
 pub use model::element::text::{DominantBaseline, ShapedGlyph, TextAnchor, TextSpan};
 pub use model::{document, element, error, geometry, resource, style, transform, units};
-pub use render::renderer::gradient::color_at_t_with_space;
 pub use render::hit_test::hit_test_svg_tree;
+pub use render::renderer::gradient::color_at_t_with_space;
 pub use render::traversal::render_svg_tree;
 
 /// Process-wide randomized hasher state for raster pixel content keys.

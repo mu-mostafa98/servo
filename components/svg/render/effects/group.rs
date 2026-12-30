@@ -8,15 +8,15 @@ use euclid::Transform2D;
 use kurbo::{BezPath, Rect, Shape as _};
 use vello_cpu::kurbo::Affine;
 use vello_cpu::peniko::Fill;
-use webrender_api::units::{LayoutPoint, LayoutRect};
 use webrender_api::DisplayListBuilder;
+use webrender_api::units::{LayoutPoint, LayoutRect};
 
 use crate::model::document::Defs;
 use crate::model::element::{Container, SvgNode, SvgTag};
 use crate::model::style::paint::{FillParams, LineCap, LineJoin, StrokeParams};
 use crate::model::style::paint_servers::PaintServer;
 use crate::model::style::{ColorInterpolation, FillRule};
-use crate::render::effects::mask::{translate_gradient, MaskRaster};
+use crate::render::effects::mask::{MaskRaster, translate_gradient};
 use crate::render::geometry::text_to_bez_path;
 use crate::render::renderer::color_interpolation_of_style;
 use crate::render::renderer::path::{
@@ -74,7 +74,14 @@ fn composite_group_content(
     let mut flat = true;
     let mut leaves: Vec<GroupLeaf> = Vec::new();
     for child in &group.children {
-        collect_leaves(child, node_xform, leaf_opacity, defs, &mut flat, &mut leaves);
+        collect_leaves(
+            child,
+            node_xform,
+            leaf_opacity,
+            defs,
+            &mut flat,
+            &mut leaves,
+        );
     }
     if !flat {
         return GroupComposite::NotFlat;
@@ -214,12 +221,12 @@ fn apply_composite_mask(
             let ly = composite_y + (row as f32 + 0.5) / device_scale;
             let mx = (lx - mask.x) * mask.scale;
             let my = (ly - mask.y) * mask.scale;
-            let mask_alpha: f32 = if !mx.is_finite()
-                || !my.is_finite()
-                || mx < 0.0
-                || my < 0.0
-                || mx >= mask.width as f32
-                || my >= mask.height as f32
+            let mask_alpha: f32 = if !mx.is_finite() ||
+                !my.is_finite() ||
+                mx < 0.0 ||
+                my < 0.0 ||
+                mx >= mask.width as f32 ||
+                my >= mask.height as f32
             {
                 0.0
             } else {
@@ -228,7 +235,8 @@ fn apply_composite_mask(
                 mask.data
                     .get(((myi * mask_w + mxi) * 4) + 3)
                     .copied()
-                    .unwrap_or(0) as f32 / 255.0
+                    .unwrap_or(0) as f32 /
+                    255.0
             };
             // `rgba` is premultiplied, so scaling the mask into the alpha must scale RGB by the same factor to keep the unpremultiplied color unchanged (same as ...
             rgba[idx + 0] = (rgba[idx + 0] as f32 * mask_alpha).round() as u8;
@@ -524,12 +532,12 @@ fn collect_leaves_at_depth(
     if !node.style.is_displayed() || !node.style.is_visible() {
         return;
     }
-    if node.viewport.is_some()
-        || node.style.clip_path.is_some()
-        || node.style.basic_shape_clip.is_some()
-        || node.style.mask.is_some()
-        || node.style.filter.is_some()
-        || node.style.markers.is_some()
+    if node.viewport.is_some() ||
+        node.style.clip_path.is_some() ||
+        node.style.basic_shape_clip.is_some() ||
+        node.style.mask.is_some() ||
+        node.style.filter.is_some() ||
+        node.style.markers.is_some()
     {
         *flat = false;
         return;
@@ -544,8 +552,8 @@ fn collect_leaves_at_depth(
             if fill.is_none() && stroke.is_none() {
                 return;
             }
-            if !paint_rasterizable(fill.as_ref().and_then(|f| f.paint_server.as_ref()), defs)
-                || !paint_rasterizable(stroke.as_ref().and_then(|s| s.paint_server.as_ref()), defs)
+            if !paint_rasterizable(fill.as_ref().and_then(|f| f.paint_server.as_ref()), defs) ||
+                !paint_rasterizable(stroke.as_ref().and_then(|s| s.paint_server.as_ref()), defs)
             {
                 *flat = false;
                 return;
@@ -574,8 +582,8 @@ fn collect_leaves_at_depth(
             if fill.is_none() && stroke.is_none() {
                 return;
             }
-            if !paint_rasterizable(fill.as_ref().and_then(|f| f.paint_server.as_ref()), defs)
-                || !paint_rasterizable(stroke.as_ref().and_then(|s| s.paint_server.as_ref()), defs)
+            if !paint_rasterizable(fill.as_ref().and_then(|f| f.paint_server.as_ref()), defs) ||
+                !paint_rasterizable(stroke.as_ref().and_then(|s| s.paint_server.as_ref()), defs)
             {
                 *flat = false;
                 return;
@@ -615,9 +623,9 @@ fn collect_leaves_at_depth(
 fn paint_rasterizable(paint_server: Option<&PaintServer>, defs: Defs<'_>) -> bool {
     match paint_server.and_then(|p| defs.resolve_paint_server(p)) {
         None | Some(PaintServer::Solid(_)) | Some(PaintServer::Gradient(_)) => true,
-        Some(PaintServer::Pattern(_))
-        | Some(PaintServer::Ref { .. })
-        | Some(PaintServer::ContextFill)
-        | Some(PaintServer::ContextStroke) => false,
+        Some(PaintServer::Pattern(_)) |
+        Some(PaintServer::Ref { .. }) |
+        Some(PaintServer::ContextFill) |
+        Some(PaintServer::ContextStroke) => false,
     }
 }

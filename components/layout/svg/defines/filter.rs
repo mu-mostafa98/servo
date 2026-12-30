@@ -10,8 +10,9 @@ use script::layout_dom::ServoLayoutNode;
 use servo_svg::document::{
     BlendMode, ColorChannel, ComponentTransfer, ComponentTransferFunc, ConvolveMatrix,
     DiffuseLighting, EdgeMode, FeCompositeKind, FeImageKind, FilterDef, FilterPrimitive,
-    FilterPrimitiveNode, FilterUnits, LightSource, MAX_CONVOLVE_MATRIX_ORDER, MAX_TURBULENCE_OCTAVES,
-    MorphologyOperator, PrimitiveUnits, RegionValue, SpecularLighting, Turbulence, TurbulenceType,
+    FilterPrimitiveNode, FilterUnits, LightSource, MAX_CONVOLVE_MATRIX_ORDER,
+    MAX_TURBULENCE_OCTAVES, MorphologyOperator, PrimitiveUnits, RegionValue, SpecularLighting,
+    Turbulence, TurbulenceType,
 };
 use web_atoms::ns;
 
@@ -175,7 +176,10 @@ impl DefinitionParser for FilterParser {
                             }
                         }
                     }
-                    LightSource::Distant { azimuth: 0.0, elevation: 0.0 }
+                    LightSource::Distant {
+                        azimuth: 0.0,
+                        elevation: 0.0,
+                    }
                 };
                 match pname.as_str() {
                     "feGaussianBlur" => {
@@ -471,7 +475,10 @@ impl DefinitionParser for FilterParser {
                                     }
                                 });
                             let ox = vals.next().unwrap_or(3).clamp(1, MAX_CONVOLVE_MATRIX_ORDER);
-                            let oy = vals.next().unwrap_or(ox).clamp(1, MAX_CONVOLVE_MATRIX_ORDER);
+                            let oy = vals
+                                .next()
+                                .unwrap_or(ox)
+                                .clamp(1, MAX_CONVOLVE_MATRIX_ORDER);
                             (ox, oy)
                         };
                         // kernelMatrix is row-major and zero-padded to the fixed 5×5 slot.

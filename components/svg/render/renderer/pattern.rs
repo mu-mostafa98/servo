@@ -41,14 +41,14 @@ pub(crate) fn fill_rect_with_pattern(
         ),
     };
 
-    if !tile_w.is_finite()
-        || !tile_h.is_finite()
-        || tile_w <= 0.0
-        || tile_h <= 0.0
-        || !bounds.min.x.is_finite()
-        || !bounds.min.y.is_finite()
-        || !bounds.max.x.is_finite()
-        || !bounds.max.y.is_finite()
+    if !tile_w.is_finite() ||
+        !tile_h.is_finite() ||
+        tile_w <= 0.0 ||
+        tile_h <= 0.0 ||
+        !bounds.min.x.is_finite() ||
+        !bounds.min.y.is_finite() ||
+        !bounds.max.x.is_finite() ||
+        !bounds.max.y.is_finite()
     {
         return;
     }
@@ -87,8 +87,9 @@ pub(crate) fn fill_rect_with_pattern(
         let Some(inverse) = transform_matrix.inverse() else {
             return;
         };
-        let to_local =
-            |x: f32, y: f32| inverse.transform_point(euclid::Point2D::new(x - anchor.x, y - anchor.y));
+        let to_local = |x: f32, y: f32| {
+            inverse.transform_point(euclid::Point2D::new(x - anchor.x, y - anchor.y))
+        };
         let corners = [
             to_local(bounds.min.x, bounds.min.y),
             to_local(bounds.max.x, bounds.min.y),
@@ -120,10 +121,7 @@ pub(crate) fn fill_rect_with_pattern(
 
     let cols = i64::from(end_col).saturating_sub(i64::from(start_col));
     let rows = i64::from(end_row).saturating_sub(i64::from(start_row));
-    if cols <= 0
-        || rows <= 0
-        || cols.saturating_mul(rows) > MAX_PATTERN_TILES
-    {
+    if cols <= 0 || rows <= 0 || cols.saturating_mul(rows) > MAX_PATTERN_TILES {
         return;
     }
 
@@ -264,5 +262,3 @@ pub(crate) fn fill_rect_with_pattern(
         ctx.wr.pop_reference_frame();
     }
 }
-
-

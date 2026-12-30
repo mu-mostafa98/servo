@@ -19,7 +19,6 @@ use style_traits::ParsingMode;
 use stylo_dom::ElementState;
 
 use crate::dom::bindings::codegen::Bindings::HTMLOrSVGOrMathMLElementBinding::FocusOptions;
-use crate::script_bindings::codegen::GenericBindings::NodeBinding::NodeMethods;
 use crate::dom::bindings::codegen::Bindings::SVGElementBinding::SVGElementMethods;
 use crate::dom::bindings::inheritance::Castable;
 use crate::dom::bindings::root::{Dom, DomRoot, LayoutDom, MutNullableDom};
@@ -43,6 +42,7 @@ use crate::dom::svg::svgsvgelement::SVGSVGElement;
 use crate::dom::svg::svgtextelement::SVGTextElement;
 use crate::dom::svg::svgtspanelement::SVGTSpanElement;
 use crate::dom::window::scrolling_box::{ScrollAxisState, ScrollRequirement};
+use crate::script_bindings::codegen::GenericBindings::NodeBinding::NodeMethods;
 
 #[dom_struct]
 pub(crate) struct SVGElement {
@@ -121,8 +121,7 @@ impl VirtualMethods for SVGElement {
         }
 
         // The SVG engine rebuilds the render tree from the DOM on every reflow of the root `<svg>` (see `build_svg_tree`).
-        self.upcast::<Node>()
-            .dirty(cx.no_gc(), NodeDamage::Other);
+        self.upcast::<Node>().dirty(cx.no_gc(), NodeDamage::Other);
     }
 
     fn attribute_affects_presentational_hints(&self, attr: AttrRef<'_>) -> bool {
@@ -500,16 +499,46 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
         // Parse geometry attributes based on element type
         // <circle>: https://svgwg.org/svg2-draft/shapes.html#CircleElement
         if element.downcast::<SVGCircleElement>().is_some() {
-            self.parse_svg_attribute(&mut parser_context, "cx", longhands::cx::parse_declared, push);
-            self.parse_svg_attribute(&mut parser_context, "cy", longhands::cy::parse_declared, push);
+            self.parse_svg_attribute(
+                &mut parser_context,
+                "cx",
+                longhands::cx::parse_declared,
+                push,
+            );
+            self.parse_svg_attribute(
+                &mut parser_context,
+                "cy",
+                longhands::cy::parse_declared,
+                push,
+            );
             self.parse_svg_attribute(&mut parser_context, "r", longhands::r::parse_declared, push);
         }
         // <ellipse>: https://svgwg.org/svg2-draft/shapes.html#EllipseElement
         if element.downcast::<SVGEllipseElement>().is_some() {
-            self.parse_svg_attribute(&mut parser_context, "cx", longhands::cx::parse_declared, push);
-            self.parse_svg_attribute(&mut parser_context, "cy", longhands::cy::parse_declared, push);
-            self.parse_svg_attribute(&mut parser_context, "rx", longhands::rx::parse_declared, push);
-            self.parse_svg_attribute(&mut parser_context, "ry", longhands::ry::parse_declared, push);
+            self.parse_svg_attribute(
+                &mut parser_context,
+                "cx",
+                longhands::cx::parse_declared,
+                push,
+            );
+            self.parse_svg_attribute(
+                &mut parser_context,
+                "cy",
+                longhands::cy::parse_declared,
+                push,
+            );
+            self.parse_svg_attribute(
+                &mut parser_context,
+                "rx",
+                longhands::rx::parse_declared,
+                push,
+            );
+            self.parse_svg_attribute(
+                &mut parser_context,
+                "ry",
+                longhands::ry::parse_declared,
+                push,
+            );
         }
         // <rect>: https://svgwg.org/svg2-draft/shapes.html#RectElement
         if element.downcast::<SVGRectElement>().is_some() {
@@ -527,8 +556,18 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
                 longhands::height::parse_declared,
                 push,
             );
-            self.parse_svg_attribute(&mut parser_context, "rx", longhands::rx::parse_declared, push);
-            self.parse_svg_attribute(&mut parser_context, "ry", longhands::ry::parse_declared, push);
+            self.parse_svg_attribute(
+                &mut parser_context,
+                "rx",
+                longhands::rx::parse_declared,
+                push,
+            );
+            self.parse_svg_attribute(
+                &mut parser_context,
+                "ry",
+                longhands::ry::parse_declared,
+                push,
+            );
         }
         // <image>: https://svgwg.org/svg2-draft/embedded.html#ImageElement
         if element.downcast::<SVGImageElement>().is_some() {
@@ -551,8 +590,18 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
         if element.downcast::<SVGTextElement>().is_some() ||
             element.downcast::<SVGTSpanElement>().is_some()
         {
-            self.parse_svg_attribute_first(&mut parser_context, "x", longhands::x::parse_declared, push);
-            self.parse_svg_attribute_first(&mut parser_context, "y", longhands::y::parse_declared, push);
+            self.parse_svg_attribute_first(
+                &mut parser_context,
+                "x",
+                longhands::x::parse_declared,
+                push,
+            );
+            self.parse_svg_attribute_first(
+                &mut parser_context,
+                "y",
+                longhands::y::parse_declared,
+                push,
+            );
         }
         // <path>: https://svgwg.org/svg2-draft/paths.html#PathElement
         if element.downcast::<SVGPathElement>().is_some() {
@@ -561,8 +610,8 @@ impl<'dom> LayoutDom<'dom, SVGElement> {
             if let Some(value) = element.get_attr_val_for_layout(&ns!(), &local_name!("d")) {
                 if value.eq_ignore_ascii_case("none") {
                     let mut parser = cssparser::Parser::new(value);
-                    if let Ok(property) =
-                        parser.parse_entirely(|i| longhands::d::parse_declared(&mut parser_context, i))
+                    if let Ok(property) = parser
+                        .parse_entirely(|i| longhands::d::parse_declared(&mut parser_context, i))
                     {
                         push(property);
                     }

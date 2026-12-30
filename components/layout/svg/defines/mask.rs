@@ -4,8 +4,7 @@
 
 //! `<mask>` definition parsing.
 
-use html5ever::LocalName;
-use html5ever::local_name;
+use html5ever::{LocalName, local_name};
 use layout_api::{LayoutElement, LayoutNode};
 use script::layout_dom::ServoLayoutNode;
 use servo_svg::document::{MaskContentUnits, MaskDef, MaskType, MaskUnits, RegionValue};

@@ -4,17 +4,17 @@
 
 //! SVG properties — style and presentation attributes.
 
+mod basic_shape;
 pub mod paint;
 pub mod paint_servers;
-mod basic_shape;
+
+use malloc_size_of_derive::MallocSizeOf;
 
 pub use self::basic_shape::{BasicShapeClip, BasicShapePoint, ShapeRadius};
 pub use self::paint::{FillParams, FillRule, LineCap, LineJoin, MarkerRefs, StrokeParams};
 pub use self::paint_servers::PaintServer;
 use crate::model::document::{ClipPathDef, DefRef, FilterDef, MaskDef};
 use crate::model::units::Opacity;
-use malloc_size_of_derive::MallocSizeOf;
-
 
 /// Element visibility.
 #[allow(dead_code)]
@@ -32,7 +32,6 @@ pub enum Display {
     Block,
     None,
 }
-
 
 /// Rendering hints for SVG elements.
 #[derive(Debug, Clone, MallocSizeOf)]
@@ -140,7 +139,6 @@ pub enum ImageRendering {
     OptimizeSpeed,
     OptimizeQuality,
 }
-
 
 /// Combined fill + stroke styling for an SVG render node.
 #[derive(Debug, Clone, MallocSizeOf)]
@@ -250,7 +248,6 @@ impl Default for NodeStyle {
         }
     }
 }
-
 
 impl NodeStyle {
     /// Whether the element is visible (per the SVG `visibility` property).

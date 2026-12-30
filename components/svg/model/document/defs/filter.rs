@@ -203,7 +203,11 @@ pub enum ComponentTransferFunc {
     /// Linear: output = slope * input + intercept.
     Linear { slope: f32, intercept: f32 },
     /// Gamma: output = amplitude * input^exponent + offset.
-    Gamma { amplitude: f32, exponent: f32, offset: f32 },
+    Gamma {
+        amplitude: f32,
+        exponent: f32,
+        offset: f32,
+    },
 }
 
 /// The four channel transfer functions of a single `feComponentTransfer`.

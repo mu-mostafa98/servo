@@ -8,16 +8,17 @@ pub mod image;
 pub mod shape;
 pub mod text;
 
+use std::sync::Arc;
+
+use malloc_size_of_derive::MallocSizeOf;
+
 pub use self::image::SvgImage;
 pub use self::shape::{Circle, Ellipse, Line, Path, Polygon, Polyline, Rectangle, Shape};
 pub use self::text::{DominantBaseline, LengthAdjust, ShapedGlyph, TextAnchor, TextSpan};
-use std::sync::Arc;
-
 use crate::model::document::SvgViewport;
 use crate::model::style::NodeStyle;
 use crate::model::transform::TransformOp;
 use crate::model::units::Id;
-use malloc_size_of_derive::MallocSizeOf;
 
 /// A single node in the SVG render tree.
 #[derive(Debug, MallocSizeOf)]
@@ -129,7 +130,6 @@ pub enum Container {
     /// `<text>` — a logical text element whose children are the inline `<tspan>`/bare-text runs of the line.
     Text,
 }
-
 
 /// Traversal decision for the visitor pattern.
 #[derive(Debug, Clone, Copy, PartialEq)]

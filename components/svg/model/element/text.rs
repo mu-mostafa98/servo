@@ -4,8 +4,9 @@
 
 //! SVG `<text>` element — text content with positioning.
 
-use crate::model::resource::ResourceKey;
 use malloc_size_of_derive::MallocSizeOf;
+
+use crate::model::resource::ResourceKey;
 
 /// A pre-shaped glyph with position and advance.
 #[derive(Debug, Clone, MallocSizeOf)]

@@ -18,7 +18,6 @@ use crate::model::style::{ColorInterpolation, FillRule};
 use crate::render::renderer::gradient::{color_at_t_with_spread, gradient_projection};
 use crate::render::renderer::{Render, RenderContext, clip_chain_option, shape_rendering_value};
 
-
 /// How to color a pixel during tessellation fill.
 pub(crate) enum FillStyle<'a> {
     /// Solid uniform color.
@@ -68,7 +67,6 @@ pub(crate) enum FillStyle<'a> {
     },
 }
 
-
 /// Tessellate a closed polygon into a list of triangles.
 fn tessellate_to_triangles(
     points: &[LyonPoint],
@@ -114,7 +112,6 @@ impl FillVertexConstructor<LyonPoint> for PosCtor {
         vertex.position()
     }
 }
-
 
 /// Fill an arbitrary polygon using lyon tessellation + scanline rasterization.
 pub(crate) fn tessellate_polygon(
@@ -193,7 +190,6 @@ fn tessellate_contours_to_triangles(
 
     Some((buffers.vertices, buffers.indices))
 }
-
 
 /// Render every triangle in the vertex/index buffer via scanline rasterization.
 fn scanline_fill_triangles(
@@ -320,8 +316,7 @@ fn emit_scanline_span(
                 let rx = cx + cw / 2.0;
                 let ry = center;
                 let t = gradient_projection(rx, ry, *gx1, *gy1, *gx2, *gy2);
-                let mut c =
-                    color_at_t_with_spread(stops, t, *color_interpolation, *spread_method);
+                let mut c = color_at_t_with_spread(stops, t, *color_interpolation, *spread_method);
                 c.a *= opacity;
 
                 match pending {
@@ -373,8 +368,7 @@ fn emit_scanline_span(
                 } else {
                     ((d - fr_norm) / (1.0 - fr_norm)).min(1.0)
                 };
-                let mut c =
-                    color_at_t_with_spread(stops, t, *color_interpolation, *spread_method);
+                let mut c = color_at_t_with_spread(stops, t, *color_interpolation, *spread_method);
                 c.a *= opacity;
 
                 match pending {
@@ -456,7 +450,6 @@ fn emit_scanline_span(
     }
 }
 
-
 /// Epsilon for comparing two colors as "close enough to merge" in the RLE scanline optimization.
 const COLOR_MERGE_EPSILON: f32 = 1.0 / 256.0;
 
@@ -485,7 +478,6 @@ fn emit_gradient_rect(x_start: f32, x_end: f32, y: f32, color: &ColorF, ctx: &mu
     );
     ctx.wr.push_rect(&common, rect, *color);
 }
-
 
 #[cfg(test)]
 mod tests {

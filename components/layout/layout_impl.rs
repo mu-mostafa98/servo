@@ -121,8 +121,7 @@ static SERVO_CSS: &[u8] = include_bytes!("./stylesheets/servo.css");
 
 /// An override stylesheet that lets SVG children participate in the SVG engine's own layout instead of being hidden by `servo.css`.
 /// CSS Transforms: SVG descendants use the element's local origin by default; authors can override.
-static SERVO_SVG_CSS: &[u8] =
-    b"svg > * { display: inline; }
+static SERVO_SVG_CSS: &[u8] = b"svg > * { display: inline; }
 svg * { transform-origin: 0 0; }";
 
 /// A CSS file to style the presentational hints.

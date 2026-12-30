@@ -14,7 +14,6 @@ use crate::render::renderer::{
     RenderContext, ZERO_LENGTH_EPSILON, color_interpolation, shape_rendering_value, to_colorf,
 };
 
-
 /// Linearly interpolate between two colors in sRGB space.
 pub(crate) fn lerp_color(a: &ColorF, b: &ColorF, t: f32) -> ColorF {
     ColorF::new(
@@ -204,7 +203,6 @@ pub(crate) fn normalized_diagonal(w: f32, h: f32) -> f32 {
     ((w * w + h * h) / 2.0).sqrt()
 }
 
-
 /// Strategy for computing the parametric position `t` at a pixel `(x, y)` during gradient rendering.
 trait GradientStrategy {
     /// The gradient stops for color interpolation.
@@ -214,7 +212,6 @@ trait GradientStrategy {
     /// Compute the parametric position `t` in 0..1 at pixel `(x, y)` within the bounding box `(bw, bh)`.
     fn compute_t(&self, x: f32, y: f32, bw: f32, bh: f32) -> f32;
 }
-
 
 /// Fill `bounds` with a gradient using the given strategy.
 fn render_gradient(
@@ -260,7 +257,6 @@ fn apply_color_rendering_scale(base: f32, ctx: &RenderContext) -> f32 {
     }
 }
 
-
 struct LinearStrategy<'a> {
     stops: &'a [GradientStop],
     gx1: f32,
@@ -293,7 +289,6 @@ impl GradientStrategy for LinearStrategy<'_> {
         gradient_projection(px, py, self.gx1, self.gy1, self.gx2, self.gy2)
     }
 }
-
 
 struct RadialStrategy<'a> {
     stops: &'a [GradientStop],
@@ -410,7 +405,15 @@ pub(crate) fn fill_area_with_gradient(
                     .map(|stop| to_colorf(&stop.color))
                     .unwrap_or(ColorF::new(0.0, 0.0, 0.0, 1.0));
                 color.a *= opacity;
-                draw_cell(&area, 0.0, 0.0, area.size().width, area.size().height, color, ctx);
+                draw_cell(
+                    &area,
+                    0.0,
+                    0.0,
+                    area.size().width,
+                    area.size().height,
+                    color,
+                    ctx,
+                );
                 return;
             }
             if !push_linear_native(lg, area, geometry_bounds, ctx, opacity) {
@@ -435,7 +438,6 @@ pub(crate) fn resolve_color_interpolation(
         other => other,
     }
 }
-
 
 /// Map an SVG spread method to a WebRender `ExtendMode`, or `None` for `reflect` (which WebRender cannot express natively).
 fn spread_to_extend(spread: SpreadMethod) -> Option<webrender_api::ExtendMode> {
@@ -527,10 +529,10 @@ pub(crate) fn object_bbox_linear_endpoints(
     if !len_sq.is_finite() || len_sq <= ZERO_LENGTH_EPSILON {
         return fallback;
     }
-    if !bw.is_finite()
-        || !bh.is_finite()
-        || bw.abs() <= ZERO_LENGTH_EPSILON
-        || bh.abs() <= ZERO_LENGTH_EPSILON
+    if !bw.is_finite() ||
+        !bh.is_finite() ||
+        bw.abs() <= ZERO_LENGTH_EPSILON ||
+        bh.abs() <= ZERO_LENGTH_EPSILON
     {
         return fallback;
     }
@@ -675,7 +677,9 @@ fn stops_have_uniform_alpha(stops: &[GradientStop]) -> bool {
     let Some(first) = stops.first() else {
         return true;
     };
-    stops.iter().all(|stop| stop.color.alpha == first.color.alpha)
+    stops
+        .iter()
+        .all(|stop| stop.color.alpha == first.color.alpha)
 }
 
 /// Resolve a gradient definition to a native WebRender gradient, or `None` when it cannot be expressed natively (reflect spread, an offset-focal radial ...
@@ -910,10 +914,7 @@ fn render_radial(
     let focal = resolve_radial_focal(rg, geometry_bounds, ctx);
 
     // Resolve the focal radius (`fr`) to the same absolute space as `r`.
-    let nd = normalized_diagonal(
-        geometry_bounds.size().width,
-        geometry_bounds.size().height,
-    );
+    let nd = normalized_diagonal(geometry_bounds.size().width, geometry_bounds.size().height);
     let fr = match rg.units {
         GradientUnits::ObjectBoundingBox => rg.fr.to_object_bbox().max(0.0) * nd,
         GradientUnits::UserSpaceOnUse => rg.fr.to_user_space(nd).max(0.0),
@@ -938,7 +939,6 @@ fn render_radial(
         rg.spread_method,
     );
 }
-
 
 /// Draw a single cell at (x,y) with the given color.
 fn draw_cell(

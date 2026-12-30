@@ -54,10 +54,7 @@ pub enum BasicShapeClip {
         fill_rule: FillRule,
     },
     /// `path(<fill-rule>, "<d>")`.
-    Path {
-        path: PathData,
-        fill_rule: FillRule,
-    },
+    Path { path: PathData, fill_rule: FillRule },
 }
 
 /// A polygon point whose coordinates are still unresolved [`LengthOrPercent`]s.

@@ -974,13 +974,7 @@ impl ImageCache for ImageCacheImpl {
             .generate_image_key_blocking(store.webview_id)
     }
 
-    fn upload_raw_pixels(
-        &self,
-        hash: u64,
-        data: Arc<Vec<u8>>,
-        width: u32,
-        height: u32,
-    ) {
+    fn upload_raw_pixels(&self, hash: u64, data: Arc<Vec<u8>>, width: u32, height: u32) {
         let bytes = data.len() as u64;
         let prefix = {
             let mut prefix_bytes = [0u8; 8];
@@ -1032,13 +1026,16 @@ impl ImageCache for ImageCacheImpl {
             .generate_image_key_blocking(store.webview_id)
         {
             set_webrender_image_key(&store.paint_api, &mut image, key);
-            store.raw_pixel_keys.insert(hash, RawPixelCacheEntry {
-                key,
-                bytes,
-                width,
-                height,
-                prefix,
-            });
+            store.raw_pixel_keys.insert(
+                hash,
+                RawPixelCacheEntry {
+                    key,
+                    bytes,
+                    width,
+                    height,
+                    prefix,
+                },
+            );
             store.raw_pixel_bytes += bytes;
             store.raw_pixel_insertion_order.push_back(hash);
         }
@@ -1057,7 +1054,8 @@ impl ImageCache for ImageCacheImpl {
             }
         }
         if !evicted.is_empty() {
-            store.paint_api
+            store
+                .paint_api
                 .update_images(store.webview_id.into(), evicted.into());
         }
     }

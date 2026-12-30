@@ -7,8 +7,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::model::units::Id;
 use malloc_size_of_derive::MallocSizeOf;
+
+use crate::model::units::Id;
 
 mod clip_path;
 mod filter;
@@ -21,8 +22,9 @@ pub use self::clip_path::{ClipPathDef, ClipPathUnits};
 pub use self::filter::{
     BlendMode, ColorChannel, ComponentTransfer, ComponentTransferFunc, ConvolveMatrix,
     DiffuseLighting, EdgeMode, FeCompositeKind, FeImageKind, FilterDef, FilterPrimitive,
-    FilterPrimitiveNode, FilterUnits, LightSource, MAX_CONVOLVE_MATRIX_ORDER, MAX_TURBULENCE_OCTAVES,
-    MorphologyOperator, PrimitiveUnits, RegionValue, SpecularLighting, Turbulence, TurbulenceType,
+    FilterPrimitiveNode, FilterUnits, LightSource, MAX_CONVOLVE_MATRIX_ORDER,
+    MAX_TURBULENCE_OCTAVES, MorphologyOperator, PrimitiveUnits, RegionValue, SpecularLighting,
+    Turbulence, TurbulenceType,
 };
 pub use self::gradient::{
     GradientDef, GradientExplicit, GradientLength, GradientStop, GradientUnits, LinearGradient,

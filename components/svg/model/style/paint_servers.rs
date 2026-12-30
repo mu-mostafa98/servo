@@ -6,11 +6,11 @@
 
 use std::sync::Arc;
 
+use malloc_size_of_derive::MallocSizeOf;
 use svgtypes::Color as SvgColor;
 
 use crate::model::document::{GradientDef, PatternDef};
 use crate::model::units::Id;
-use malloc_size_of_derive::MallocSizeOf;
 
 /// A paint server reference — a solid color, a gradient, a pattern, a `url(#id)` reference, or a `context-fill`/`context-stroke` keyword.
 #[derive(Debug, Clone, MallocSizeOf)]

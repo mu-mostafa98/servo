@@ -4,11 +4,11 @@
 
 //! `<linearGradient>` / `<radialGradient>` definitions and their stop/unit data.
 
+use malloc_size_of_derive::MallocSizeOf;
 use svgtypes::Color as SvgColor;
 
 use crate::model::style::ColorInterpolation;
 use crate::model::transform::TransformOp;
-use malloc_size_of_derive::MallocSizeOf;
 
 /// Definitions collected from `<defs>` during render tree construction.
 #[derive(Debug, Clone, MallocSizeOf)]

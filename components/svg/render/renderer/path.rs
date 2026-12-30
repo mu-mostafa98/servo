@@ -14,13 +14,15 @@ use webrender_api::DisplayListBuilder;
 use webrender_api::units::{LayoutPoint, LayoutRect};
 
 use crate::model::document::{
-    AspectAlign, Defs, GradientDef, GradientLength, GradientUnits, MeetOrSlice, PatternContentUnits,
-    PatternDef, PatternLength, PatternUnits, SpreadMethod,
+    AspectAlign, Defs, GradientDef, GradientLength, GradientUnits, MeetOrSlice,
+    PatternContentUnits, PatternDef, PatternLength, PatternUnits, SpreadMethod,
 };
-use crate::model::transform::TransformOp;
 use crate::model::element::shape::Path;
 use crate::model::style::paint_servers::PaintServer;
-use crate::model::style::{ColorInterpolation, FillParams, FillRule, LineCap, LineJoin, StrokeParams};
+use crate::model::style::{
+    ColorInterpolation, FillParams, FillRule, LineCap, LineJoin, StrokeParams,
+};
+use crate::model::transform::TransformOp;
 use crate::render::geometry::{ComplexClip, path_data_to_bez};
 use crate::render::renderer::{
     Render, RenderContext, color_interpolation, fill_rule, non_scaling_stroke, transform,
@@ -466,7 +468,8 @@ pub(crate) fn rasterize_bez(
                     mask.data
                         .get(((myi * mask_w + mxi) * 4) + 3)
                         .copied()
-                        .unwrap_or(0) as f32 / 255.0
+                        .unwrap_or(0) as f32 /
+                        255.0
                 };
                 // `rgba` is premultiplied (vello_cpu produces premultiplied pixels, and the raster is uploaded as PremultipliedAlpha), so scaling the mask into the ...
                 rgba[idx + 0] = (rgba[idx + 0] as f32 * mask_alpha).round() as u8;
@@ -622,7 +625,9 @@ fn resolve_paint(
     defs: Defs<'_>,
     shape_ci: ColorInterpolation,
 ) -> Option<ResolvedPaint> {
-    let resolved = paint_server.as_ref().and_then(|p| defs.resolve_paint_server(p));
+    let resolved = paint_server
+        .as_ref()
+        .and_then(|p| defs.resolve_paint_server(p));
     match &resolved {
         Some(PaintServer::Gradient(def)) => {
             let (mut gradient, transform) =
@@ -806,12 +811,12 @@ fn transformed_radial_to_peniko(
                     rg.fy.to_user_space(h),
                     rg.fr.to_user_space(nd),
                 ),
-                vello_cpu::kurbo::Affine::translate((-bbox.x0, -bbox.y0))
-                    * vello_cpu::kurbo::Affine::scale_non_uniform(
+                vello_cpu::kurbo::Affine::translate((-bbox.x0, -bbox.y0)) *
+                    vello_cpu::kurbo::Affine::scale_non_uniform(
                         viewbox_scale.0 as f64,
                         viewbox_scale.1 as f64,
-                    )
-                    * gradient_transform,
+                    ) *
+                    gradient_transform,
             )
         },
     };
@@ -855,7 +860,10 @@ fn radial_gradient(
 }
 
 /// The effective color-interpolation of a gradient: the gradient's own authored value wins; `auto` defers to the referencing shape's value (`shape_ci`).
-fn resolve_gradient_ci(gradient_ci: ColorInterpolation, shape_ci: ColorInterpolation) -> ColorInterpolation {
+fn resolve_gradient_ci(
+    gradient_ci: ColorInterpolation,
+    shape_ci: ColorInterpolation,
+) -> ColorInterpolation {
     match gradient_ci {
         ColorInterpolation::Auto => shape_ci,
         other => other,
@@ -949,8 +957,6 @@ fn flatten_subpaths(path: &BezPath) -> Vec<Vec<KurboPoint>> {
     subpaths
 }
 
-
-
 /// Raster placement/size for a shape, shared by rasterization and the cache-hit path (which must not rasterize but still needs the pixmap's position).
 struct RasterGeometry {
     origin_x: f64,
@@ -1008,9 +1014,7 @@ fn raster_geometry(
     if let Some(s) = stroke {
         let half_width = s.width.get() as f64 * stroke_css_scale as f64 / 2.0;
         let join_inset = match s.line_join {
-            LineJoin::Miter | LineJoin::MiterClip => {
-                half_width * (s.miter_limit.max(1.0) as f64)
-            },
+            LineJoin::Miter | LineJoin::MiterClip => half_width * (s.miter_limit.max(1.0) as f64),
             _ => half_width,
         };
         let cap_inset = match s.line_cap {
@@ -1047,8 +1051,8 @@ fn raster_geometry(
         // Prefer the *uncropped* geometry when it is small enough: its pixels no longer depend on the viewport position, so moving the shape reuses the cached ...
         let dscale = scale.max(1e-4) as f64;
         let device_area = (bbox.width() * dscale) * (bbox.height() * dscale);
-        let fits_u16 = bbox.width() * dscale <= u16::MAX as f64 &&
-            bbox.height() * dscale <= u16::MAX as f64;
+        let fits_u16 =
+            bbox.width() * dscale <= u16::MAX as f64 && bbox.height() * dscale <= u16::MAX as f64;
         if device_area > MAX_UNCROPPED_RASTER_PIXELS || !fits_u16 {
             bbox = kurbo::Rect::new(
                 inter.x0 - svg_origin.x as f64,
@@ -1091,10 +1095,7 @@ fn raster_geometry(
             css_h as f32,
         )
     };
-    if w > MAX_RASTER_DIM ||
-        h > MAX_RASTER_DIM ||
-        (w as u64) * (h as u64) > MAX_RASTER_PIXELS
-    {
+    if w > MAX_RASTER_DIM || h > MAX_RASTER_DIM || (w as u64) * (h as u64) > MAX_RASTER_PIXELS {
         return None;
     }
     Some((
@@ -1133,8 +1134,19 @@ fn raster_content_key(
     cropped: bool,
 ) -> u64 {
     raster_content_keys(
-        bez, fill, stroke, node_opacity, viewbox_scale, scale, node_xform,
-        non_scaling_stroke, path_length, shape_ci, defs, clip_rect, svg_origin,
+        bez,
+        fill,
+        stroke,
+        node_opacity,
+        viewbox_scale,
+        scale,
+        node_xform,
+        non_scaling_stroke,
+        path_length,
+        shape_ci,
+        defs,
+        clip_rect,
+        svg_origin,
         cropped,
     )
     .0
@@ -1688,15 +1700,15 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod cache_key_tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
     use super::*;
     use crate::model::document::{ClipPathDef, FilterDef, MarkerDef, MaskDef, PatternDef};
     use crate::model::geometry::{PathCommand, PathData, Point as ModelPoint};
     use crate::model::units::Opacity;
-    use std::collections::HashMap;
-    use std::sync::Arc;
 
     /// Owns empty definition maps so tests can build a `Defs<'_>` value.
     struct DefStore {

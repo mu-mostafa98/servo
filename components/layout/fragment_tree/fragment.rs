@@ -293,8 +293,7 @@ impl Fragment {
             // rectangle should include that.
             Fragment::Positioning(fragment) => Some(fragment.base.rect()),
             Fragment::AbsoluteOrFixedPositionedPlaceholder(_) => None,
-            Fragment::Text(..) | Fragment::Image(..) | Fragment::Svg(..) |
-            Fragment::IFrame(..) => {
+            Fragment::Text(..) | Fragment::Image(..) | Fragment::Svg(..) | Fragment::IFrame(..) => {
                 Some(self.base()?.rect())
             },
         }

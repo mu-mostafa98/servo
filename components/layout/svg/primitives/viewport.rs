@@ -96,8 +96,12 @@ pub(crate) fn extract_nested_viewport<'dom>(
         y: Length::new(parse_len("y", 0.0, parent_vh)),
         viewport: ViewportInfo {
             // A nested `<svg>` defaults to 100% of the parent viewport (§8.8), so the fallback is the parent reference dimension itself.
-            width: Length::new(parse_len("width", parent_vw, parent_vw).min(MAX_VIEWPORT_DIMENSION)),
-            height: Length::new(parse_len("height", parent_vh, parent_vh).min(MAX_VIEWPORT_DIMENSION)),
+            width: Length::new(
+                parse_len("width", parent_vw, parent_vw).min(MAX_VIEWPORT_DIMENSION),
+            ),
+            height: Length::new(
+                parse_len("height", parent_vh, parent_vh).min(MAX_VIEWPORT_DIMENSION),
+            ),
             view_box: get("viewBox").as_deref().and_then(extract_viewbox),
             overflow_visible,
             aspect_ratio: get("preserveAspectRatio")
@@ -114,7 +118,6 @@ pub(crate) fn viewport_reference(vp: &ViewportInfo) -> (f32, f32) {
         None => (vp.width.get(), vp.height.get()),
     }
 }
-
 
 /// Parse a `preserveAspectRatio` attribute value.
 pub(crate) fn parse_aspect_ratio(value: &str) -> AspectRatio {
@@ -158,7 +161,6 @@ pub(crate) fn parse_aspect_ratio(value: &str) -> AspectRatio {
     }
 }
 
-
 /// Parse the `viewBox` attribute value into a [`ViewBox`].
 pub(crate) fn extract_viewbox(value: &str) -> Option<ViewBox> {
     value.parse::<SvgViewBox>().ok().map(|vb| ViewBox {
@@ -168,7 +170,6 @@ pub(crate) fn extract_viewbox(value: &str) -> Option<ViewBox> {
         height: Length::new((vb.h as f32).min(MAX_VIEWPORT_DIMENSION)),
     })
 }
-
 
 #[cfg(test)]
 mod tests {

@@ -13,15 +13,15 @@ pub(crate) mod style;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+// `::style` disambiguates the external `style` crate from the sibling `svg::style` module declared below.
+use ::style::dom::OpaqueNode;
+use ::style::properties::ComputedValues;
+use malloc_size_of_derive::MallocSizeOf;
 use script::layout_dom::ServoLayoutNode;
 use servo_arc::Arc as ServoArc;
 use servo_svg::document::SvgTree;
 use servo_svg::element::SvgNode;
-// `::style` disambiguates the external `style` crate from the sibling `svg::style` module declared below.
-use ::style::dom::OpaqueNode;
-use ::style::properties::ComputedValues;
 use svgtypes::Color as SvgColor;
-use malloc_size_of_derive::MallocSizeOf;
 
 use crate::context::LayoutContext;
 use crate::svg::primitives::css::CssClassRules;
@@ -127,7 +127,11 @@ impl SvgSubtreeCache {
         computed_style: Option<&ServoArc<ComputedValues>>,
         cross_ref: Option<&CrossRefFingerprint>,
     ) -> Result<Arc<SvgNode>, CacheMiss> {
-        let Some(entry) = self.roots.get(&root).and_then(|root| root.entries.get(&node)) else {
+        let Some(entry) = self
+            .roots
+            .get(&root)
+            .and_then(|root| root.entries.get(&node))
+        else {
             return Err(CacheMiss::NoEntry);
         };
         if entry.dom_version != dom_version {
@@ -182,10 +186,7 @@ impl SvgSubtreeCache {
 }
 
 /// Whether two computed styles are the very same allocation.
-fn same_computed_style<T>(
-    cached: &Option<ServoArc<T>>,
-    current: Option<&ServoArc<T>>,
-) -> bool {
+fn same_computed_style<T>(cached: &Option<ServoArc<T>>, current: Option<&ServoArc<T>>) -> bool {
     match (cached, current) {
         (None, None) => true,
         (Some(cached), Some(current)) => ServoArc::ptr_eq(cached, current),
@@ -205,10 +206,11 @@ pub(crate) fn build_svg_tree<'dom>(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use ::style::properties::style_structs::Font;
     use servo_svg::element::{Container, SvgTag};
     use servo_svg::style::NodeStyle;
+
+    use super::*;
 
     /// An initial `ComputedValues`, used as a concrete style in cache tests.
     fn initial_style() -> ServoArc<ComputedValues> {
@@ -252,7 +254,17 @@ mod tests {
             Err(CacheMiss::NoEntry)
         ));
 
-        cache.store(root, node, 0, 100.0, 100.0, None, None, None, Arc::clone(&subtree));
+        cache.store(
+            root,
+            node,
+            0,
+            100.0,
+            100.0,
+            None,
+            None,
+            None,
+            Arc::clone(&subtree),
+        );
 
         match cache.lookup(root, node, 0, 100.0, 100.0, None, None, None) {
             Ok(hit) => assert!(Arc::ptr_eq(&hit, &subtree)),
@@ -268,7 +280,16 @@ mod tests {
             Err(CacheMiss::Viewport)
         ));
         assert!(matches!(
-            cache.lookup(root, node, 0, 100.0, 100.0, Some(SvgColor::black()), None, None),
+            cache.lookup(
+                root,
+                node,
+                0,
+                100.0,
+                100.0,
+                Some(SvgColor::black()),
+                None,
+                None
+            ),
             Err(CacheMiss::CurrentColor)
         ));
         assert!(matches!(
@@ -297,7 +318,17 @@ mod tests {
             version: 5,
             style: None,
         };
-        cache.store(root, node, 0, 100.0, 100.0, None, None, Some(dep), Arc::clone(&subtree));
+        cache.store(
+            root,
+            node,
+            0,
+            100.0,
+            100.0,
+            None,
+            None,
+            Some(dep),
+            Arc::clone(&subtree),
+        );
 
         let current = CrossRefFingerprint {
             version: 5,

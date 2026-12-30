@@ -13,8 +13,8 @@ use layout_api::{LayoutElement, LayoutNode};
 use script::layout_dom::{ServoLayoutElement, ServoLayoutNode};
 use servo_svg::element::text::{TextAnchor, TextSpan};
 use servo_svg::element::{Container, SvgNode, SvgTag};
-use web_atoms::ns;
 use unicode_bidi::BidiInfo;
+use web_atoms::ns;
 
 use super::{CrossRef, extract_id, font_key_to_resource};
 use crate::context::LayoutContext;
@@ -50,9 +50,7 @@ pub(crate) fn build_text_node<'dom>(
     let get = |name: &str| get_attr(&element, name);
 
     let runs = collect_text_runs(node, fs, element_ids, context, view_width, view_height);
-    let has_text_path = runs
-        .iter()
-        .any(|(_, _, placement)| placement.is_some());
+    let has_text_path = runs.iter().any(|(_, _, placement)| placement.is_some());
 
     // No runs → maybe a bare single-span (e.g.
     if runs.is_empty() {
@@ -64,7 +62,16 @@ pub(crate) fn build_text_node<'dom>(
             css_text_anchor(node, context),
         )?;
         shape_text_span(&mut span, node, context);
-        let (style, transforms, _color) = build_style(node, context, css_rules, None, None, view_width, view_height, false);
+        let (style, transforms, _color) = build_style(
+            node,
+            context,
+            css_rules,
+            None,
+            None,
+            view_width,
+            view_height,
+            false,
+        );
         let id = extract_id(&element);
         return Some((
             SvgNode {
@@ -87,7 +94,16 @@ pub(crate) fn build_text_node<'dom>(
         if let Some(p) = &placement {
             place_on_path(&mut span, &p.path, p.start_offset, p.anchor);
         }
-        let (style, transforms, _color) = build_style(node, context, css_rules, None, None, view_width, view_height, false);
+        let (style, transforms, _color) = build_style(
+            node,
+            context,
+            css_rules,
+            None,
+            None,
+            view_width,
+            view_height,
+            false,
+        );
         let id = extract_id(&element);
         return Some((
             SvgNode {
@@ -187,8 +203,16 @@ pub(crate) fn build_text_node<'dom>(
     for (i, (mut span, run_node, is_text_path)) in shaped.into_iter().enumerate() {
         if is_text_path {
             // A `<textPath>` run is already positioned on the path; it does not take part in the horizontal pen / vertical dy flow.
-            let (run_style, run_transforms, _color) =
-                build_style(run_node, context, css_rules, None, None, view_width, view_height, false);
+            let (run_style, run_transforms, _color) = build_style(
+                run_node,
+                context,
+                css_rules,
+                None,
+                None,
+                view_width,
+                view_height,
+                false,
+            );
             let run_id = extract_id(&run_node.as_element()?);
             children.push(Arc::new(SvgNode {
                 id: run_id,
@@ -233,8 +257,16 @@ pub(crate) fn build_text_node<'dom>(
         } else {
             pen += span.total_advance();
         }
-        let (run_style, run_transforms, _color) =
-            build_style(run_node, context, css_rules, None, None, view_width, view_height, false);
+        let (run_style, run_transforms, _color) = build_style(
+            run_node,
+            context,
+            css_rules,
+            None,
+            None,
+            view_width,
+            view_height,
+            false,
+        );
         let run_id = extract_id(&run_node.as_element()?);
         children.push(Arc::new(SvgNode {
             id: run_id,
@@ -247,7 +279,16 @@ pub(crate) fn build_text_node<'dom>(
         }));
     }
 
-    let (style, transforms, _color) = build_style(node, context, css_rules, None, None, view_width, view_height, false);
+    let (style, transforms, _color) = build_style(
+        node,
+        context,
+        css_rules,
+        None,
+        None,
+        view_width,
+        view_height,
+        false,
+    );
     let id = extract_id(&element);
     Some((
         SvgNode {
@@ -308,7 +349,9 @@ fn collect_text_runs<'dom>(
                         }
                     })
                 };
-                if let Some(mut span) = build_text(*child, &get, fs, None, css_text_anchor(*child, context)) {
+                if let Some(mut span) =
+                    build_text(*child, &get, fs, None, css_text_anchor(*child, context))
+                {
                     // Inherit the <text>'s baseline when the <tspan> does not set y explicitly.
                     if get_attr(&child_elem, "y").is_none() {
                         span.y = parent_y.clone();
@@ -334,7 +377,9 @@ fn collect_text_runs<'dom>(
             } else if child_elem.local_name() == &local_name!("textPath") {
                 // A `<textPath>` places its own text along a referenced path.
                 let get = |n: &str| get_attr(&child_elem, n);
-                if let Some(mut span) = build_text(*child, &get, fs, None, css_text_anchor(*child, context)) {
+                if let Some(mut span) =
+                    build_text(*child, &get, fs, None, css_text_anchor(*child, context))
+                {
                     // The text is written on its own line with surrounding indentation/newlines; trim leading/trailing whitespace so it neither advances the pen nor shapes ...
                     let trimmed = span.text.trim().to_owned();
                     if trimmed.is_empty() {
@@ -373,9 +418,13 @@ fn collect_text_runs<'dom>(
                 });
                 if seen_content && followed_by_content && !pending_space {
                     let get = |n: &str| get_attr(&parent_elem, n);
-                    if let Some(mut span) =
-                        build_text_run(" ".to_owned(), &get, fs, css_origin, css_text_anchor(node, context))
-                    {
+                    if let Some(mut span) = build_text_run(
+                        " ".to_owned(),
+                        &get,
+                        fs,
+                        css_origin,
+                        css_text_anchor(node, context),
+                    ) {
                         // A space run always flows; it never carries an absolute x of its own.
                         span.x.clear();
                         runs.push((span, node, None));
@@ -630,7 +679,9 @@ fn shape_text_span(span: &mut TextSpan, node: ServoLayoutNode, context: &LayoutC
         let letter_spacing = inherited_text.letter_spacing.0.to_used_value(font_size_au);
         let word_spacing = inherited_text.word_spacing.to_used_value(font_size_au);
         Some((
-            context.font_context.font_group_with_size(font_style, font_size_au),
+            context
+                .font_context
+                .font_group_with_size(font_style, font_size_au),
             font_size,
             letter_spacing,
             word_spacing,

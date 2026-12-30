@@ -80,7 +80,6 @@ pub(crate) trait Render {
     fn render(&self, ctx: &mut RenderContext);
 }
 
-
 impl Render for Shape {
     fn render(&self, ctx: &mut RenderContext) {
         match self {

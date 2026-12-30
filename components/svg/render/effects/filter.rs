@@ -80,17 +80,16 @@ fn transpose_color_matrix(m: &[f32; 20]) -> [f32; 20] {
 }
 
 /// Resolve an `in`/`in2` filter input name to a buffer index in the op list.
-fn resolve_input(
-    name: &Option<String>,
-    result_map: &HashMap<String, i16>,
-    fallback: i16,
-) -> i16 {
+fn resolve_input(name: &Option<String>, result_map: &HashMap<String, i16>, fallback: i16) -> i16 {
     match name.as_deref() {
         None => fallback,
         Some("SourceGraphic") => 0,
         Some("SourceAlpha") => 1,
         Some("BackgroundImage" | "BackgroundAlpha" | "FillPaint" | "StrokePaint") => {
-            log::debug!("filter input {:?} unsupported; falling back to SourceGraphic", name);
+            log::debug!(
+                "filter input {:?} unsupported; falling back to SourceGraphic",
+                name
+            );
             0
         },
         Some(s) => result_map.get(s).copied().unwrap_or(fallback),
@@ -110,7 +109,10 @@ fn transfer_func_to_wr(func: &ComponentTransferFunc) -> (ComponentTransferFuncTy
             amplitude,
             exponent,
             offset,
-        } => (ComponentTransferFuncType::Gamma, vec![*amplitude, *exponent, *offset]),
+        } => (
+            ComponentTransferFuncType::Gamma,
+            vec![*amplitude, *exponent, *offset],
+        ),
     }
 }
 
@@ -183,7 +185,11 @@ fn primitive_subregion(
     origin: LayoutPoint,
 ) -> LayoutRect {
     // Resolve a start coordinate (x/y): `None` → the filter region edge, a percentage → a fraction of the filter region, a number → user units from the ...
-    let start = |value: Option<RegionValue>, region_min: f32, region_size: f32, bbox_min: f32, bbox_size: f32| {
+    let start = |value: Option<RegionValue>,
+                 region_min: f32,
+                 region_size: f32,
+                 bbox_min: f32,
+                 bbox_size: f32| {
         match value {
             None => region_min,
             Some(RegionValue::Percent(p)) => region_min + p * region_size,
@@ -194,28 +200,26 @@ fn primitive_subregion(
         }
     };
     // Resolve a size (width/height): `None` → the filter region size, a percentage → a fraction of the filter region, a number → user units or a bbox ...
-    let size = |value: Option<RegionValue>, region_size: f32, bbox_size: f32| {
-        match value {
-            None => region_size,
-            Some(RegionValue::Percent(p)) => p * region_size,
-            Some(RegionValue::Number(n)) => match filter_def.primitive_units {
-                PrimitiveUnits::UserSpaceOnUse => n,
-                PrimitiveUnits::ObjectBoundingBox => n * bbox_size,
-            },
-        }
+    let size = |value: Option<RegionValue>, region_size: f32, bbox_size: f32| match value {
+        None => region_size,
+        Some(RegionValue::Percent(p)) => p * region_size,
+        Some(RegionValue::Number(n)) => match filter_def.primitive_units {
+            PrimitiveUnits::UserSpaceOnUse => n,
+            PrimitiveUnits::ObjectBoundingBox => n * bbox_size,
+        },
     };
     LayoutRect::from_origin_and_size(
         LayoutPoint::new(
-            origin.x
-                + start(
+            origin.x +
+                start(
                     node.x,
                     region.min.x,
                     region.size().width,
                     bbox.min.x,
                     bbox.size().width,
                 ),
-            origin.y
-                + start(
+            origin.y +
+                start(
                     node.y,
                     region.min.y,
                     region.size().height,
@@ -287,10 +291,7 @@ pub(crate) fn get_filter_ops(
     };
     // The same region translated into the current spatial space, where the SourceGraphic/SourceAlpha nodes live.
     let region = LayoutRect::from_origin_and_size(
-        LayoutPoint::new(
-            origin.x + region_local.min.x,
-            origin.y + region_local.min.y,
-        ),
+        LayoutPoint::new(origin.x + region_local.min.x, origin.y + region_local.min.y),
         region_local.size(),
     );
 

@@ -18,7 +18,6 @@ use crate::render::renderer::{
 use crate::render::tessellator;
 use crate::render::tessellator::FillStyle;
 
-
 /// Fill an axis-aligned rectangle using the current style's fill properties.
 pub(crate) fn fill_rect(bounds: LayoutRect, clip: ClipChainId, ctx: &mut RenderContext) {
     let Some(fill) = &ctx.style.fill else { return };
@@ -62,7 +61,6 @@ pub(crate) fn fill_rect(bounds: LayoutRect, clip: ClipChainId, ctx: &mut RenderC
 
     ctx.clip_chain_id = orig_clip;
 }
-
 
 /// Fill a polygon (in layout-space coordinates) using the current style's fill properties.
 pub(crate) fn fill_polygon(
@@ -116,7 +114,6 @@ pub(crate) fn fill_polygon(
         None => {},
     }
 }
-
 
 /// Convert a linear gradient's endpoints to absolute layout coordinates.
 fn resolve_linear_gradient_coords(
@@ -276,7 +273,6 @@ fn handle_pattern_fill(
     };
     tessellator::tessellate_polygon(pts, fill_rule, &fill_style, ctx);
 }
-
 
 /// Compute the axis-aligned bounding box of a set of lyon [`Point`]s.
 pub(crate) fn points_bounds(pts: &[LyonPoint]) -> (f32, f32, f32, f32) {

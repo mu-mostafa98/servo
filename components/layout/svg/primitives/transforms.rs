@@ -24,16 +24,10 @@ pub(crate) fn css_transform_from_computed(
     // CSS Transforms Level 2 individual properties apply before the transform list:
     // translate, rotate, scale, then `transform`.
     if let GenericTranslate::Translate(x, y, _) = values.get_translate() {
-        let tx = ToAbsoluteLength::to_pixel_length(
-            x,
-            Some(ComputedLength::new(reference_width)),
-        )
-        .unwrap_or(0.0);
-        let ty = ToAbsoluteLength::to_pixel_length(
-            y,
-            Some(ComputedLength::new(reference_height)),
-        )
-        .unwrap_or(0.0);
+        let tx = ToAbsoluteLength::to_pixel_length(x, Some(ComputedLength::new(reference_width)))
+            .unwrap_or(0.0);
+        let ty = ToAbsoluteLength::to_pixel_length(y, Some(ComputedLength::new(reference_height)))
+            .unwrap_or(0.0);
         ops.push(TransformOp::Translate(tx, ty));
     }
     match values.get_rotate() {
@@ -42,7 +36,11 @@ pub(crate) fn css_transform_from_computed(
         },
         GenericRotate::Rotate3D(x, y, z, angle) if *x == 0.0 && *y == 0.0 && *z != 0.0 => {
             // Rotation about the z axis is the only 3D rotation representable in SVG 2D.
-            let deg = if *z > 0.0 { angle.degrees() } else { -angle.degrees() };
+            let deg = if *z > 0.0 {
+                angle.degrees()
+            } else {
+                -angle.degrees()
+            };
             ops.push(TransformOp::Rotate(deg, 0.0, 0.0));
         },
         _ => {},
@@ -201,7 +199,6 @@ pub(crate) fn parse_transform_str(attr: &str) -> Vec<TransformOp> {
     }
     ops
 }
-
 
 #[cfg(test)]
 mod tests {

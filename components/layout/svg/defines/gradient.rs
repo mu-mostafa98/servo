@@ -88,7 +88,6 @@ impl DefinitionParser for GradientParser {
     }
 }
 
-
 /// Attributes plus computed `color` for a single `<stop>` element.
 pub(crate) struct StopInput {
     offset: Option<String>,
@@ -116,11 +115,7 @@ pub(crate) fn parse_gradient_element(
     let mut stops: Vec<GradientStop> = Vec::new();
     let mut previous_offset = 0.0_f32;
     for stop in stops_input {
-        let offset = stop
-            .offset
-            .as_deref()
-            .and_then(parse_offset)
-            .unwrap_or(0.0);
+        let offset = stop.offset.as_deref().and_then(parse_offset).unwrap_or(0.0);
         let mut color = stop
             .color
             .as_deref()
@@ -240,7 +235,6 @@ pub(crate) fn parse_gradient_element(
     }
 }
 
-
 /// Maximum gradient `href` inheritance chain length.
 const MAX_GRADIENT_HREF_DEPTH: usize = 512;
 
@@ -257,9 +251,7 @@ pub(crate) fn resolve_gradient_hrefs(map: &mut HashMap<String, Arc<GradientDef>>
             continue;
         }
         let mut visiting = HashSet::new();
-        if let Some(resolved) =
-            resolve_gradient(&id, map, &mut visiting, 0, &mut resolved_cache)
-        {
+        if let Some(resolved) = resolve_gradient(&id, map, &mut visiting, 0, &mut resolved_cache) {
             if let Some(def) = map.get_mut(&id) {
                 *Arc::make_mut(def) = resolved;
             }
@@ -290,9 +282,9 @@ fn resolve_gradient(
         resolved_cache.insert(id.to_owned(), None);
         return None;
     };
-    let inherited = def.href().and_then(|href| {
-        resolve_gradient(href, map, visiting, depth + 1, resolved_cache)
-    });
+    let inherited = def
+        .href()
+        .and_then(|href| resolve_gradient(href, map, visiting, depth + 1, resolved_cache));
 
     let resolved = match &def {
         GradientDef::Linear(lg) => {
@@ -545,7 +537,6 @@ fn default_stops() -> Vec<GradientStop> {
     ]
 }
 
-
 /// Parse a length attribute from a gradient coordinate.
 fn parse_length_attr(
     attr: &str,
@@ -595,7 +586,6 @@ fn parse_offset(val: &str) -> Option<f32> {
         val.parse::<f32>().ok()
     }
 }
-
 
 #[cfg(test)]
 mod tests {

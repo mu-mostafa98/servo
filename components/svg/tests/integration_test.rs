@@ -806,7 +806,10 @@ fn mask_units_both_variants() {
 #[test]
 fn mask_region_value_number_and_percent() {
     assert!(matches!(RegionValue::Number(5.0), RegionValue::Number(5.0)));
-    assert!(matches!(RegionValue::Percent(0.5), RegionValue::Percent(0.5)));
+    assert!(matches!(
+        RegionValue::Percent(0.5),
+        RegionValue::Percent(0.5)
+    ));
 }
 
 #[test]
@@ -815,9 +818,11 @@ fn mask_def_resolves_against_tree() {
     masks.insert("m".to_owned(), Arc::new(make_mask_def(MaskType::Luminance)));
     let reference = DefRef::<MaskDef>::Ref(Id::new("m"));
     assert!(reference.resolve(&masks).is_some());
-    assert!(DefRef::<MaskDef>::Ref(Id::new("missing"))
-        .resolve(&masks)
-        .is_none());
+    assert!(
+        DefRef::<MaskDef>::Ref(Id::new("missing"))
+            .resolve(&masks)
+            .is_none()
+    );
 }
 
 #[test]
@@ -893,7 +898,10 @@ fn filter_def_all_primitive_variants() {
         def.primitives[1].op,
         FilterPrimitive::DropShadow(_, _, _, _, _, _, _)
     ));
-    assert!(matches!(def.primitives[2].op, FilterPrimitive::ColorMatrix(_)));
+    assert!(matches!(
+        def.primitives[2].op,
+        FilterPrimitive::ColorMatrix(_)
+    ));
 }
 
 // ============================================================ 7.

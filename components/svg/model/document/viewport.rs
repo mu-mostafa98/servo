@@ -4,8 +4,9 @@
 
 //! SVG viewport types — `viewBox`, `preserveAspectRatio`, and viewport info.
 
-use crate::model::units::Length;
 use malloc_size_of_derive::MallocSizeOf;
+
+use crate::model::units::Length;
 
 /// SVG `preserveAspectRatio` alignment type.
 #[derive(Debug, Clone, Copy, PartialEq, MallocSizeOf)]

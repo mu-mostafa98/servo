@@ -30,12 +30,10 @@ pub(crate) fn apply_transform_op(
     wr: &mut DisplayListBuilder,
 ) -> TransformResult {
     match op {
-        TransformOp::Translate(tx, ty) => {
-            TransformResult {
-                child_origin: LayoutPoint::new(origin.x + tx, origin.y + ty),
-                child_spatial_id: spatial_id,
-                pushed_frame: false,
-            }
+        TransformOp::Translate(tx, ty) => TransformResult {
+            child_origin: LayoutPoint::new(origin.x + tx, origin.y + ty),
+            child_spatial_id: spatial_id,
+            pushed_frame: false,
         },
         TransformOp::Scale(sx, sy) => {
             let lt = LayoutTransform::scale(*sx, *sy, 1.0);

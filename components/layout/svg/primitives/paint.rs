@@ -111,7 +111,6 @@ pub(crate) fn parse_color_rgba(input: &str) -> (f32, f32, f32, f32) {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use svgtypes::Color as SvgColor;

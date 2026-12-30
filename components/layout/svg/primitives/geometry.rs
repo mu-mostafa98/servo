@@ -16,7 +16,6 @@ use crate::svg::primitives::attrs::{get_attr, parse_length_resolved, parse_point
 
 const SVG_DEFAULT_FONT_SIZE: f32 = 16.0;
 
-
 /// Build a [`Shape`] from a DOM element using computed values when available.
 pub(crate) fn build_shape(
     element: &ServoLayoutElement,
@@ -39,7 +38,6 @@ pub(crate) fn build_shape(
         _ => None,
     }
 }
-
 
 fn parse_rect(
     _element: &ServoLayoutElement,
@@ -260,7 +258,6 @@ pub(crate) fn bez_to_path_data(bez: &kurbo::BezPath) -> PathData {
     PathData { commands }
 }
 
-
 /// Convert a [`LengthPercentage`] to a pixel value, resolving percentages against `reference`.
 pub(crate) fn resolve_length_percentage(lp: &LengthPercentage, reference: f32) -> f32 {
     clamp_geometry_length(lp.resolve(CssLength::new(reference)).px())
@@ -284,8 +281,8 @@ fn clamp_geometry_length(v: f32) -> f32 {
 fn overflow_geometry_length(raw: &str) -> Option<f32> {
     let s = raw.trim();
     // Only a plain numeric string can "overflow" `f64`.
-    let numeric = !s.is_empty()
-        && s.chars()
+    let numeric = !s.is_empty() &&
+        s.chars()
             .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
     if !numeric {
         return None;

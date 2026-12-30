@@ -51,17 +51,14 @@ impl Render for TextSpan {
         let node_opacity = ctx.style.opacity.get();
 
         let stroke_color = ctx.style.stroke.as_ref().and_then(|stroke| {
-            stroke
-                .paint_server
-                .as_ref()
-                .and_then(|paint| match paint {
-                    PaintServer::Solid(svg_color) => {
-                        let mut color = to_colorf(svg_color);
-                        color.a *= stroke.opacity.get() * node_opacity;
-                        Some(color)
-                    },
-                    _ => None,
-                })
+            stroke.paint_server.as_ref().and_then(|paint| match paint {
+                PaintServer::Solid(svg_color) => {
+                    let mut color = to_colorf(svg_color);
+                    color.a *= stroke.opacity.get() * node_opacity;
+                    Some(color)
+                },
+                _ => None,
+            })
         });
         let fill_color = ctx.style.fill.as_ref().and_then(|fill| {
             fill.paint_server.as_ref().and_then(|paint| match paint {

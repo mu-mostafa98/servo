@@ -13,7 +13,6 @@ use web_atoms::ns;
 
 use crate::svg::limits::MAX_POINTS;
 
-
 /// Read an attribute from an SVG DOM element as an owned string.
 pub(crate) fn get_attr(element: &ServoLayoutElement, attr: &str) -> Option<String> {
     element
@@ -89,18 +88,52 @@ pub(crate) fn is_unknown_svg_element(element: &ServoLayoutElement, tag: &str) ->
 fn is_non_rendering_svg_element(tag: &str) -> bool {
     matches!(
         tag,
-        "title" | "desc" | "metadata" | "style" | "script"
-        | "linearGradient" | "radialGradient" | "pattern" | "solidColor" | "hatch"
-        | "meshgradient" | "meshrow" | "meshpatch" | "stop"
-        | "clipPath" | "mask" | "filter" | "marker"
-        | "animate" | "animateColor" | "animateMotion" | "animateTransform" | "set"
-        | "discard" | "mpath"
-        | "audio" | "video" | "foreignObject"
-        | "font" | "font-face" | "glyph" | "missing-glyph" | "hkern" | "vkern"
-        | "font-face-src" | "font-face-uri" | "font-face-format" | "font-face-name"
-        | "altGlyph" | "altGlyphDef" | "altGlyphItem" | "glyphRef"
-        | "tref"
-        | "view" | "cursor" | "color-profile"
+        "title" |
+            "desc" |
+            "metadata" |
+            "style" |
+            "script" |
+            "linearGradient" |
+            "radialGradient" |
+            "pattern" |
+            "solidColor" |
+            "hatch" |
+            "meshgradient" |
+            "meshrow" |
+            "meshpatch" |
+            "stop" |
+            "clipPath" |
+            "mask" |
+            "filter" |
+            "marker" |
+            "animate" |
+            "animateColor" |
+            "animateMotion" |
+            "animateTransform" |
+            "set" |
+            "discard" |
+            "mpath" |
+            "audio" |
+            "video" |
+            "foreignObject" |
+            "font" |
+            "font-face" |
+            "glyph" |
+            "missing-glyph" |
+            "hkern" |
+            "vkern" |
+            "font-face-src" |
+            "font-face-uri" |
+            "font-face-format" |
+            "font-face-name" |
+            "altGlyph" |
+            "altGlyphDef" |
+            "altGlyphItem" |
+            "glyphRef" |
+            "tref" |
+            "view" |
+            "cursor" |
+            "color-profile"
     )
 }
 
@@ -127,7 +160,6 @@ pub(crate) fn parse_inline_style_prop(style_value: &str, prop_name: &str) -> Opt
     }
     None
 }
-
 
 /// The SVG initial font size (CSS `medium`), used to resolve `em`/`ex` units when no computed font size is available — e.g.
 pub(crate) const SVG_DEFAULT_FONT_SIZE: f32 = 16.0;
@@ -216,7 +248,6 @@ pub(crate) fn parse_points(get_attr: &dyn Fn(&str) -> Option<String>) -> Vec<Poi
         .take(MAX_POINTS)
         .collect()
 }
-
 
 #[cfg(test)]
 mod tests {

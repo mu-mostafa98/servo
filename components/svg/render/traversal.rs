@@ -20,7 +20,7 @@ use crate::model::element::*;
 use crate::model::style::paint_servers::PaintServer;
 use crate::model::units::Opacity;
 use crate::render::effects::clip::{MaskClip, build_mask_clips, resolve_node_clip_path};
-use crate::render::effects::filter::{get_filter_ops, node_local_bounds, FilterOps};
+use crate::render::effects::filter::{FilterOps, get_filter_ops, node_local_bounds};
 use crate::render::effects::group::{rasterize_masked_group, rasterize_opacity_group};
 use crate::render::effects::mask::{MaskRaster, rasterize_mask};
 use crate::render::geometry::{ComplexClip, text_to_bez_path};
@@ -29,7 +29,6 @@ use crate::render::renderer::{
     Render, RenderContext, clip_chain_option, color_interpolation_of_style,
     non_scaling_stroke_style, transform,
 };
-
 
 /// Render an entire SVG tree into a WebRender display list.
 pub fn render_svg_tree(
@@ -58,7 +57,10 @@ pub fn render_svg_tree(
     let root_clip = if tree.viewport.overflow_visible {
         None
     } else {
-        Some(LayoutRect::from_origin_and_size(LayoutPoint::zero(), svg_size))
+        Some(LayoutRect::from_origin_and_size(
+            LayoutPoint::zero(),
+            svg_size,
+        ))
     };
     let defs = tree.defs();
     render_node(
@@ -95,7 +97,6 @@ struct ViewboxTransform {
     min_x: f32,
     min_y: f32,
 }
-
 
 /// Build a clip chain that confines rendering to the SVG viewport bounds.
 fn build_viewport_clip(
@@ -163,7 +164,6 @@ fn push_viewbox_frame(
     )
 }
 
-
 /// Bundled effect parameters — reduces argument count for `emit_shape`.
 struct EffectParams<'a> {
     mask: &'a Option<ResolvedMask>,
@@ -179,7 +179,6 @@ enum ResolvedMask {
     /// The mask reference resolves but has no renderable content: an empty mask is all-transparent, so the masked element is hidden entirely.
     Empty,
 }
-
 
 /// Render a single node and recurse into its children.
 fn render_node(
@@ -317,10 +316,10 @@ fn render_node(
     // Step 4 — Render the element.
     let group_composited = match &mask {
         Some(ResolvedMask::Raster(raster))
-            if matches!(node.tag, SvgTag::Container(_))
-                && node.style.mask.is_some()
-                && filter_ops.is_none()
-                && complex_clips.is_empty() =>
+            if matches!(node.tag, SvgTag::Container(_)) &&
+                node.style.mask.is_some() &&
+                filter_ops.is_none() &&
+                complex_clips.is_empty() =>
         {
             rasterize_masked_group(
                 node,
@@ -336,13 +335,14 @@ fn render_node(
                 sink,
             )
         },
-        None
-            if matches!(node.tag, SvgTag::Container(Container::Group | Container::Use))
-                && node.style.opacity.get() < 1.0
-                && node.style.clip_path.is_none()
-                && node.style.basic_shape_clip.is_none()
-                && filter_ops.is_none()
-                && complex_clips.is_empty() =>
+        None if matches!(
+            node.tag,
+            SvgTag::Container(Container::Group | Container::Use)
+        ) && node.style.opacity.get() < 1.0 &&
+            node.style.clip_path.is_none() &&
+            node.style.basic_shape_clip.is_none() &&
+            filter_ops.is_none() &&
+            complex_clips.is_empty() =>
         {
             rasterize_opacity_group(
                 node,
@@ -445,8 +445,14 @@ fn resolve_node_effects(
     inherited_mask: Option<&ResolvedMask>,
     defs: Defs<'_>,
 ) -> ResolvedEffects {
-    let (node_clip_chain, complex_clips) =
-        resolve_node_clip_path(node, cur_origin, cur_spatial_id, parent_clip_chain, wr, defs);
+    let (node_clip_chain, complex_clips) = resolve_node_clip_path(
+        node,
+        cur_origin,
+        cur_spatial_id,
+        parent_clip_chain,
+        wr,
+        defs,
+    );
     let mask = resolve_node_mask(
         node,
         cur_origin,
@@ -513,16 +519,20 @@ fn resolve_node_mask(
     }
 
     // Fall back to geometric clips only for non-rasterizable mask content (e.g.
-    if let Some(clips) =
-        build_mask_clips(node, cur_origin, cur_spatial_id, parent_clip_chain, wr, defs)
-    {
+    if let Some(clips) = build_mask_clips(
+        node,
+        cur_origin,
+        cur_spatial_id,
+        parent_clip_chain,
+        wr,
+        defs,
+    ) {
         return Some(ResolvedMask::Clips(clips));
     }
 
     // The mask reference resolves but has no content: an empty mask is all-transparent, so the element is hidden entirely (matching Chrome).
     Some(ResolvedMask::Empty)
 }
-
 
 /// Apply all [`TransformOp`]s on a node, pushing WebRender reference frames.
 fn apply_node_transforms(
@@ -547,7 +557,6 @@ fn apply_node_transforms(
     }
     (cur_origin, cur_spatial_id, pushed_count, accumulated_scale)
 }
-
 
 /// Dispatch rendering to the correct path based on the node's [`SvgTag`].
 fn emit_element(
@@ -1012,7 +1021,6 @@ fn is_native_solid_shape(
     }
 }
 
-
 /// Compute the vertices of a marker-bearing shape (`line`/`polyline`/`polygon`/ `path`), in the shape's local coordinate space.
 fn shape_vertices(
     shape: &crate::model::element::shape::Shape,
@@ -1272,7 +1280,6 @@ fn push_filter_context(
     true
 }
 
-
 /// WebRender's glyph-rasterization limit (`wr_glyph_rasterizer::FONT_SIZE_LIMIT`).
 const WR_FONT_SIZE_LIMIT: f32 = 320.0;
 
@@ -1329,10 +1336,7 @@ fn emit_leaf<T: crate::render::renderer::Render>(
     let text_bez = match &node.tag {
         SvgTag::Text(span)
             if outline_simple &&
-                (alpha_mask.is_some() ||
-                    huge_font ||
-                    gradient_fill ||
-                    stroked_text) =>
+                (alpha_mask.is_some() || huge_font || gradient_fill || stroked_text) =>
         {
             text_to_bez_path(span)
         },
@@ -1396,7 +1400,6 @@ fn emit_leaf<T: crate::render::renderer::Render>(
     }
 }
 
-
 /// Recurse into a node's children, skipping `<defs>` containers.
 #[allow(clippy::too_many_arguments)]
 fn recurse_children(
@@ -1447,7 +1450,6 @@ fn recurse_children(
         );
     }
 }
-
 
 /// Compute the viewBox → viewport scale and translation.
 pub(crate) fn compute_viewbox_transform(

@@ -29,7 +29,6 @@ pub(crate) fn clip_def_guard(key: usize, visited: &[usize], depth: usize) -> boo
     visited.contains(&key) || depth >= MAX_CLIP_PATH_DEF_DEPTH
 }
 
-
 /// Resolve a clip/mask leaf (shape, text run, or image) to clip geometry.
 pub(crate) fn leaf_clip_geometry(
     leaf: EffectLeaf<'_>,
@@ -47,10 +46,7 @@ pub(crate) fn leaf_clip_geometry(
                 return None;
             }
             let bounds = LayoutRect::from_origin_and_size(
-                LayoutPoint::new(
-                    img.x * space.sx + space.ox,
-                    img.y * space.sy + space.oy,
-                ),
+                LayoutPoint::new(img.x * space.sx + space.ox, img.y * space.sy + space.oy),
                 LayoutSize::new(img.width * space.sx, img.height * space.sy),
             );
             Some(ClipGeometry::Rect { bounds })
@@ -145,7 +141,8 @@ pub(crate) fn resolve_node_clip_path(
             return (parent_clip_chain, Vec::new());
         };
         let mut complex = Vec::new();
-        let chain = define_clip_for_geometry(&geometry, spatial_id, parent_clip_chain, wr, &mut complex);
+        let chain =
+            define_clip_for_geometry(&geometry, spatial_id, parent_clip_chain, wr, &mut complex);
         return (chain, complex);
     }
 
@@ -230,7 +227,6 @@ fn resolve_clip_path_def(
     visited.pop();
     current_chain
 }
-
 
 /// Build individual clip chains for each mask shape, one per shape.
 pub(crate) fn build_mask_clips(

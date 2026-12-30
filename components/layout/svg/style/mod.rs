@@ -20,7 +20,9 @@ use svgtypes::Color as SvgColor;
 
 use crate::context::LayoutContext;
 use crate::svg::primitives::attrs::{get_attr, parse_inline_style_prop};
-use crate::svg::primitives::css::{CssClassRules, apply_css_class_rules, parse_pointer_events_value};
+use crate::svg::primitives::css::{
+    CssClassRules, apply_css_class_rules, parse_pointer_events_value,
+};
 use crate::svg::primitives::paint::{parse_css_color_or_current, parse_paint_order};
 use crate::svg::primitives::transforms::{css_transform_from_computed, parse_transform_str};
 
@@ -38,7 +40,6 @@ use self::stroke::{
     apply_stroke_presentation_attrs, correct_dash_offset_phase, correct_invalid_stroke_width,
 };
 
-
 /// Bridge from Servo's [`ComputedValues`] to SVG engine types.
 pub(crate) trait FromComputedValues: Sized {
     /// `current_color` is the effective `color` for `currentColor` resolution; it may differ from the computed `color` when the SVG `color` presentation ...
@@ -47,7 +48,6 @@ pub(crate) trait FromComputedValues: Sized {
         current_color: &SvgColor,
     ) -> Option<Self>;
 }
-
 
 enum ResolvedPaint {
     Color(SvgColor),
@@ -109,7 +109,6 @@ fn resolve_svg_paint(svg_paint: &SVGPaint, current_color: &SvgColor) -> Resolved
         _ => ResolvedPaint::None,
     }
 }
-
 
 impl FromComputedValues for NodeStyle {
     fn from_computed_values(
@@ -207,18 +206,14 @@ impl FromComputedValues for NodeStyle {
             filter: None,
             opacity: Opacity::new(values.get_effects().opacity),
             markers: None,
-            pointer_events: pointer_events_from_computed(
-                values.get_inherited_ui().pointer_events,
-            ),
+            pointer_events: pointer_events_from_computed(values.get_inherited_ui().pointer_events),
         })
     }
 }
 
 /// Map a Stylo computed `pointer-events` value through its CSS serialization so
 /// every variant supported by the build (auto/none and any SVG-only keywords) is preserved.
-fn pointer_events_from_computed(
-    value: style::computed_values::pointer_events::T,
-) -> PointerEvents {
+fn pointer_events_from_computed(value: style::computed_values::pointer_events::T) -> PointerEvents {
     use style_traits::ToCss;
     parse_pointer_events_value(value.to_css_string().trim())
         .unwrap_or(PointerEvents::VisiblePainted)
@@ -266,7 +261,6 @@ fn apply_pointer_events_attr(
     }
 }
 
-
 fn apply_render_hints_from_attrs(element: &ServoLayoutElement, style: &mut NodeStyle) {
     let hints = style.render_hints.get_or_insert_with(|| RenderHints {
         vector_effect: None,
@@ -311,7 +305,6 @@ fn apply_clip_rule_attr(element: &ServoLayoutElement, style: &mut NodeStyle) {
         };
     }
 }
-
 
 pub(crate) fn build_style(
     node: ServoLayoutNode,

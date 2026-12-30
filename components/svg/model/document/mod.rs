@@ -10,13 +10,15 @@ mod viewport;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use malloc_size_of_derive::MallocSizeOf;
+
 pub use self::defs::{
-    BlendMode, ClipPathDef, ClipPathUnits, ColorChannel, ComponentTransfer,
-    ComponentTransferFunc, ConvolveMatrix, DefRef, DiffuseLighting, EdgeMode, FeCompositeKind,
-    FeImageKind, FilterDef, FilterPrimitive, FilterPrimitiveNode, FilterUnits, GradientDef,
-    GradientExplicit, GradientLength, GradientStop, GradientUnits, LightSource, LinearGradient,
-    MarkerDef, MarkerOrient, MarkerUnits, MaskContentUnits, MaskDef, MaskType, MaskUnits,
-    MAX_CONVOLVE_MATRIX_ORDER, MAX_TURBULENCE_OCTAVES, MorphologyOperator, PatternContentUnits,
+    BlendMode, ClipPathDef, ClipPathUnits, ColorChannel, ComponentTransfer, ComponentTransferFunc,
+    ConvolveMatrix, DefRef, DiffuseLighting, EdgeMode, FeCompositeKind, FeImageKind, FilterDef,
+    FilterPrimitive, FilterPrimitiveNode, FilterUnits, GradientDef, GradientExplicit,
+    GradientLength, GradientStop, GradientUnits, LightSource, LinearGradient,
+    MAX_CONVOLVE_MATRIX_ORDER, MAX_TURBULENCE_OCTAVES, MarkerDef, MarkerOrient, MarkerUnits,
+    MaskContentUnits, MaskDef, MaskType, MaskUnits, MorphologyOperator, PatternContentUnits,
     PatternDef, PatternLength, PatternUnits, PrimitiveUnits, RadialGradient, RegionValue,
     SpecularLighting, SpreadMethod, Turbulence, TurbulenceType,
 };
@@ -25,7 +27,6 @@ pub use self::viewport::{
 };
 use crate::model::element::{SvgNode, SvgTreeVisitor, SvgTreeVisitorMut};
 use crate::model::style::paint_servers::PaintServer;
-use malloc_size_of_derive::MallocSizeOf;
 
 /// The SVG render tree — a tree of [`SvgNode`]s plus viewport info and gradient/clip-path/pattern/mask/filter definitions collected from `<defs>`.
 #[derive(Debug, MallocSizeOf)]

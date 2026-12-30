@@ -6,11 +6,10 @@
 
 use servo_svg::style::{BasicShapeClip, BasicShapePoint, FillRule, ShapeRadius};
 use servo_svg::units::LengthOrPercent;
-use style::values::computed::Length as CssLength;
-use style::values::computed::LengthPercentage;
 use style::values::computed::basic_shape::{
     BasicShape, ClipPath, PathOrShapeFunction, ShapeRadius as CssShapeRadius,
 };
+use style::values::computed::{Length as CssLength, LengthPercentage};
 use style::values::generics::position::PositionOrAuto;
 
 use crate::svg::primitives::geometry::{bez_to_path_data, path_data_to_string};
@@ -26,12 +25,8 @@ pub(crate) fn basic_shape_clip_from_computed(clip_path: &ClipPath) -> Option<Bas
 fn convert_basic_shape(shape: &BasicShape) -> Option<BasicShapeClip> {
     match shape {
         BasicShape::Rect(inset) => {
-            let (top, right, bottom, left) = (
-                &inset.rect.0,
-                &inset.rect.1,
-                &inset.rect.2,
-                &inset.rect.3,
-            );
+            let (top, right, bottom, left) =
+                (&inset.rect.0, &inset.rect.1, &inset.rect.2, &inset.rect.3);
             let rx = length_or_percent(&inset.round.top_left.0.width.0);
             let ry = length_or_percent(&inset.round.top_left.0.height.0);
             Some(BasicShapeClip::Inset {

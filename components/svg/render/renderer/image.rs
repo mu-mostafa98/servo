@@ -26,8 +26,7 @@ impl Render for SvgImage {
         // Element-/group-level opacity.
         let opacity = ctx.style.opacity.get();
         let pushed_opacity = if opacity < 1.0 {
-            let opacity_filter =
-                FilterOp::Opacity(PropertyBinding::Value(opacity), opacity);
+            let opacity_filter = FilterOp::Opacity(PropertyBinding::Value(opacity), opacity);
             ctx.wr.push_stacking_context(
                 ctx.spatial_id,
                 PrimitiveFlags::default(),

@@ -28,7 +28,6 @@ use crate::render::renderer::{
 };
 use crate::render::tessellator::{FillStyle, tessellate_contours, tessellate_polygon};
 
-
 /// Decompose a line segment of length `seg_len` into dash/gap intervals based on the SVG `stroke-dasharray` and `stroke-dashoffset`.
 pub(crate) fn dash_intervals(
     seg_len: f32,
@@ -88,7 +87,6 @@ pub(crate) fn dash_intervals(
 
     intervals
 }
-
 
 /// Render the dot that a zero-length subpath is stroked with when the line cap is `round` or `square` (SVG 1.1 §11.4).
 pub(crate) fn stroke_zero_length_dot(x: f32, y: f32, ctx: &mut RenderContext) {
@@ -194,7 +192,6 @@ fn stroke_zero_length_dot_crisp(
     let fill = FillStyle::Solid(color);
     tessellate_contours(&[&outline], FillRule::NonZero, &fill, ctx);
 }
-
 
 /// Render a single line segment as a rotated rect filled with the stroke color or gradient.
 pub(crate) fn stroke_line_segment(x1: f32, y1: f32, x2: f32, y2: f32, ctx: &mut RenderContext) {
@@ -476,7 +473,6 @@ fn draw_capped_rect(
     }
 }
 
-
 /// Inflate a rect by `dx` horizontally and `dy` vertically, keeping its centre.
 fn inflate_rect(bounds: LayoutRect, dx: f32, dy: f32) -> LayoutRect {
     LayoutRect::from_origin_and_size(
@@ -505,7 +501,10 @@ fn inflate_radii(radii: BorderRadius, dx: f32, dy: f32) -> BorderRadius {
         top_left: LayoutSize::new(radii.top_left.width + dx, radii.top_left.height + dy),
         top_right: LayoutSize::new(radii.top_right.width + dx, radii.top_right.height + dy),
         bottom_left: LayoutSize::new(radii.bottom_left.width + dx, radii.bottom_left.height + dy),
-        bottom_right: LayoutSize::new(radii.bottom_right.width + dx, radii.bottom_right.height + dy),
+        bottom_right: LayoutSize::new(
+            radii.bottom_right.width + dx,
+            radii.bottom_right.height + dy,
+        ),
     }
 }
 
@@ -530,7 +529,6 @@ fn deflate_radii(radii: BorderRadius, dx: f32, dy: f32) -> BorderRadius {
         ),
     }
 }
-
 
 /// Stroke an axis-aligned rectangle using the current style's stroke properties.
 pub(crate) fn stroke_rect(
@@ -736,7 +734,6 @@ pub(crate) fn stroke_rect(
     }
 }
 
-
 /// Stroke an open or closed polyline by decomposing it into individual line segments.
 pub(crate) fn stroke_polyline(pts: &[LyonPoint], ctx: &mut RenderContext) {
     let Some(stroke) = &ctx.style.stroke else {
@@ -834,10 +831,17 @@ fn stroke_polyline_joins(pts: &[LyonPoint], adjusted_width: f32, ctx: &mut Rende
     }
 
     for i in 1..pts.len().saturating_sub(1) {
-        let a = LyonPoint::new(ctx.svg_origin.x + pts[i - 1].x, ctx.svg_origin.y + pts[i - 1].y);
+        let a = LyonPoint::new(
+            ctx.svg_origin.x + pts[i - 1].x,
+            ctx.svg_origin.y + pts[i - 1].y,
+        );
         let b = LyonPoint::new(ctx.svg_origin.x + pts[i].x, ctx.svg_origin.y + pts[i].y);
-        let c = LyonPoint::new(ctx.svg_origin.x + pts[i + 1].x, ctx.svg_origin.y + pts[i + 1].y);
-        let Some(wedge) = stroke_join_wedge(a, b, c, half_width, stroke.line_join, stroke.miter_limit)
+        let c = LyonPoint::new(
+            ctx.svg_origin.x + pts[i + 1].x,
+            ctx.svg_origin.y + pts[i + 1].y,
+        );
+        let Some(wedge) =
+            stroke_join_wedge(a, b, c, half_width, stroke.line_join, stroke.miter_limit)
         else {
             continue;
         };
@@ -1170,7 +1174,6 @@ fn draw_rotated_stroke_segment(
     ctx.wr.pop_reference_frame();
 }
 
-
 /// Arc segments per 90° corner.
 const CRISP_ARC_SEGMENTS: usize = 16;
 
@@ -1184,7 +1187,9 @@ fn push_arc(pts: &mut Vec<LyonPoint>, cx: f32, cy: f32, rx: f32, ry: f32, a0: f3
 
 /// Append `p` unless it coincides with the last point already in `pts`.
 fn push_unique(pts: &mut Vec<LyonPoint>, p: LyonPoint) {
-    let dup = pts.last().is_some_and(|l| (l.x - p.x).abs() < 1e-4 && (l.y - p.y).abs() < 1e-4);
+    let dup = pts
+        .last()
+        .is_some_and(|l| (l.x - p.x).abs() < 1e-4 && (l.y - p.y).abs() < 1e-4);
     if !dup {
         pts.push(p);
     }
@@ -1264,11 +1269,7 @@ fn stroke_rounded_rect_crisp(
     let ry = radii.top_left.height;
     let half = stroke_width / 2.0;
 
-    let outer = rounded_rect_outline(
-        inflate_rect(bounds, half, half),
-        rx + half,
-        ry + half,
-    );
+    let outer = rounded_rect_outline(inflate_rect(bounds, half, half), rx + half, ry + half);
     let inner = rounded_rect_outline(
         deflate_rect(bounds, half, half),
         (rx - half).max(0.0),
@@ -1327,7 +1328,8 @@ fn stroke_line_segment_crisp(
                 v.push(LyonPoint::new(x1 + half_w * a.cos(), y1 + half_w * a.sin()));
             }
             for k in 0..=CRISP_ARC_SEGMENTS {
-                let a = a0 + std::f32::consts::PI +
+                let a = a0 +
+                    std::f32::consts::PI +
                     std::f32::consts::PI * (k as f32 / CRISP_ARC_SEGMENTS as f32);
                 v.push(LyonPoint::new(x2 + half_w * a.cos(), y2 + half_w * a.sin()));
             }
@@ -1338,7 +1340,6 @@ fn stroke_line_segment_crisp(
     let fill = FillStyle::Solid(color);
     tessellate_contours(&[&pts], FillRule::NonZero, &fill, ctx);
 }
-
 
 #[cfg(test)]
 mod tests {

@@ -73,11 +73,7 @@ impl HitTestBudget {
 }
 
 /// Hit-test `point` (CSS px, relative to the root SVG viewport origin) against `tree`, returning the first hit node's [`SvgNode::source_node`].
-pub fn hit_test_svg_tree(
-    tree: &SvgTree,
-    point: LayoutPoint,
-    size: LayoutSize,
-) -> Option<usize> {
+pub fn hit_test_svg_tree(tree: &SvgTree, point: LayoutPoint, size: LayoutSize) -> Option<usize> {
     let point = Point2D::new(point.x, point.y);
     let point = apply_root_viewbox_inverse(tree, point, size)?;
     let mut budget = HitTestBudget::new();
@@ -100,7 +96,11 @@ fn apply_root_viewbox_inverse(
         size.height,
         tree.viewport.aspect_ratio.as_ref(),
     );
-    Some(viewbox_to_viewport(vb, sx, sy, ox, oy).inverse()?.transform_point(point))
+    Some(
+        viewbox_to_viewport(vb, sx, sy, ox, oy)
+            .inverse()?
+            .transform_point(point),
+    )
 }
 
 /// The `viewBox` → viewport transform used by the renderer: `T(-min) · S(s) · T(o)` maps user space → viewport space.
@@ -197,7 +197,6 @@ fn local_point(node: &SvgNode, point: Point2D<f32, ()>) -> Option<Point2D<f32, (
     })
 }
 
-
 /// Whether a shape is hit at `local` under `pointer_events`.
 fn shape_hit(
     node: &SvgNode,
@@ -232,8 +231,7 @@ fn shape_hit(
         return true;
     }
 
-    pointer_events.allows_stroke() &&
-        stroke_area_contains(node, &bez, point, needs_paint, budget)
+    pointer_events.allows_stroke() && stroke_area_contains(node, &bez, point, needs_paint, budget)
 }
 
 /// Whether a text run is hit at `local` under `pointer_events`.
@@ -258,8 +256,7 @@ fn text_hit(
     // `visiblePainted` requires the run to be painted at all (fill or stroke); the `fill`/`stroke`/`painted` keywords define the area regardless.
     if pointer_events == PointerEvents::VisiblePainted {
         return node.style.fill.is_some() ||
-            node
-                .style
+            node.style
                 .stroke
                 .as_ref()
                 .is_some_and(|stroke| stroke.paint_server.is_some());
@@ -320,7 +317,6 @@ fn container_hit(
     });
     bounds.is_some_and(|bounds| bounds.contains(point))
 }
-
 
 /// Whether `point` lies inside `bez`'s fill area under `rule`.
 fn fill_contains(bez: &kurbo::BezPath, point: kurbo::Point, rule: FillRule) -> bool {
@@ -387,10 +383,10 @@ fn stroke_area_contains(
     {
         let bbox = bez.bounding_box();
         let pad = (width as f64) * 0.5 * f64::from(miter_limit).clamp(1.0, 8.0);
-        return point.x >= bbox.x0 - pad
-            && point.x <= bbox.x1 + pad
-            && point.y >= bbox.y0 - pad
-            && point.y <= bbox.y1 + pad;
+        return point.x >= bbox.x0 - pad &&
+            point.x <= bbox.x1 + pad &&
+            point.y >= bbox.y0 - pad &&
+            point.y <= bbox.y1 + pad;
     }
     budget.remaining_stroke_segments -= segment_count;
 
@@ -417,32 +413,31 @@ fn stroke_area_contains(
         _ => kurbo_stroke,
     };
 
-    let outline = kurbo::stroke(bez.iter(), &kurbo_stroke, &kurbo::StrokeOpts::default(), 0.1);
+    let outline = kurbo::stroke(
+        bez.iter(),
+        &kurbo_stroke,
+        &kurbo::StrokeOpts::default(),
+        0.1,
+    );
     outline.contains(point)
 }
 
 /// The local-space bounding box of a node's painted content (its own paint plus children), used for `all`/`bounding-box`/`visible` hit areas and for ...
-fn local_bounds(
-    node: &SvgNode,
-    depth: usize,
-    budget: &mut HitTestBudget,
-) -> Option<kurbo::Rect> {
+fn local_bounds(node: &SvgNode, depth: usize, budget: &mut HitTestBudget) -> Option<kurbo::Rect> {
     if depth >= MAX_HIT_TEST_DEPTH || !budget.spend_bounds_node() {
         return None;
     }
     let mut bounds: Option<kurbo::Rect> = match &node.tag {
         SvgTag::Shape(shape) => shape.to_bez_path().map(|bez| bez.bounding_box()),
         SvgTag::Text(span) => text_hit_box(span),
-        SvgTag::Image(image) => {
-            (image.width > 0.0 && image.height > 0.0).then(|| {
-                kurbo::Rect::new(
-                    image.x as f64,
-                    image.y as f64,
-                    (image.x + image.width) as f64,
-                    (image.y + image.height) as f64,
-                )
-            })
-        },
+        SvgTag::Image(image) => (image.width > 0.0 && image.height > 0.0).then(|| {
+            kurbo::Rect::new(
+                image.x as f64,
+                image.y as f64,
+                (image.x + image.width) as f64,
+                (image.y + image.height) as f64,
+            )
+        }),
         SvgTag::Container(_) => None,
     };
     for child in &node.children {
@@ -517,8 +512,11 @@ fn text_hit_box(span: &TextSpan) -> Option<kurbo::Rect> {
         16.0
     };
     let alignment = span.text_anchor.alignment_offset();
-    let anchor_offset = (if span.rtl { -1.0 - alignment } else { alignment }) *
-        span.total_advance();
+    let anchor_offset = (if span.rtl {
+        -1.0 - alignment
+    } else {
+        alignment
+    }) * span.total_advance();
     let base_x = span.origin_x() + span.advance_offset + anchor_offset;
     let base_y = span.origin_y();
     // Ascent/descent approximation: 0.85em above and 0.15em below the baseline (matches the browser's default text box height for common fonts).
@@ -552,7 +550,6 @@ fn text_hit_box(span: &TextSpan) -> Option<kurbo::Rect> {
     }
     bounds
 }
-
 
 /// Whether `local` survives the node's `clip-path` (URL reference or CSS basic shape).
 fn clip_allows(
@@ -724,6 +721,8 @@ fn to_layout_rect(rect: kurbo::Rect) -> LayoutRect {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
     use crate::model::document::{ClipPathUnits, DefRef};
     use crate::model::element::shape::{
@@ -734,7 +733,6 @@ mod tests {
     use crate::model::style::paint::{FillParams, StrokeParams};
     use crate::model::style::paint_servers::PaintServer;
     use crate::model::units::{Length, Opacity};
-    use std::sync::Arc;
 
     /// The `source_node` every test node records, so a hit is easy to assert.
     const HIT: Option<usize> = Some(7);
@@ -825,7 +823,11 @@ mod tests {
             path_length: None,
         });
         let n = shape_node(shape, stroke_style(10.0));
-        assert_eq!(hit(&n, 50.0, 8.0), HIT, "on the ring (45 units above centre)");
+        assert_eq!(
+            hit(&n, 50.0, 8.0),
+            HIT,
+            "on the ring (45 units above centre)"
+        );
         assert_eq!(hit(&n, 50.0, 50.0), None, "centre is not painted");
         assert_eq!(hit(&n, 50.0, 98.0), None, "outside the ring");
     }
@@ -887,7 +889,11 @@ mod tests {
         style.pointer_events = PointerEvents::Fill;
         let n = shape_node(rect(), style);
         assert_eq!(hit(&n, 50.0, 50.0), HIT, "interior");
-        assert_eq!(hit(&n, 50.0, -5.0), None, "stroke-only area is not a target");
+        assert_eq!(
+            hit(&n, 50.0, -5.0),
+            None,
+            "stroke-only area is not a target"
+        );
     }
 
     #[test]
@@ -1001,7 +1007,6 @@ mod tests {
         assert_eq!(hit(&n, 25.0, 50.0), HIT, "inside the clip");
         assert_eq!(hit(&n, 75.0, 50.0), None, "clipped away");
     }
-
 
     fn triangle() -> Shape {
         Shape::Polygon(Polygon {

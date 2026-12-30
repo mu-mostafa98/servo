@@ -104,10 +104,7 @@ fn parse_length_adjust(get: &dyn Fn(&str) -> Option<String>) -> LengthAdjust {
 }
 
 /// Record whether the element is `direction="rtl"`, so the shaper resolves the text's Unicode bidi levels with RTL as the paragraph embedding direction ...
-fn apply_rtl_direction(
-    rotate: &mut Vec<f32>,
-    get: &dyn Fn(&str) -> Option<String>,
-) -> bool {
+fn apply_rtl_direction(rotate: &mut Vec<f32>, get: &dyn Fn(&str) -> Option<String>) -> bool {
     let is_rtl = get("direction")
         .as_deref()
         .map(|d| d.trim().eq_ignore_ascii_case("rtl"))

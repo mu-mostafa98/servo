@@ -4,9 +4,10 @@
 
 //! SVG geometric shapes — a single module for all `<shape>` elements.
 
+use malloc_size_of_derive::MallocSizeOf;
+
 use crate::model::geometry::{PathData, Point};
 use crate::model::units::Length;
-use malloc_size_of_derive::MallocSizeOf;
 
 /// SVG `<rect>` element.
 #[derive(Debug, Clone, Copy, MallocSizeOf)]
